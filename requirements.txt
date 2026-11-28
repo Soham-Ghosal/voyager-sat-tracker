@@ -1,5 +1,12 @@
+astropy==8.0.3
+astropy-iers-data==0.2026.11.23.0.35.53
 certifi==2026.11.20
 charset-normalizer==3.5.3
 idna==3.20
+numpy==2.5.5
+packaging==26.4
+pyerfa==2.0.1.5
+PyYAML==6.0.4
 requests==2.34.2
+sgp4==2.27
 urllib3==2.8.0
