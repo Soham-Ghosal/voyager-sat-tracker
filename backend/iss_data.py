@@ -1,28 +1,55 @@
+import time
 import requests
 
-url = "https://celestrak.org/NORAD/elements/gp.php?CATNR=25544&FORMAT=JSON"
 
-response = requests.get(url, timeout=20)
+def get_iss_data():
+    """
+    Retrieve the latest available ISS orbital data from CelesTrak.
+    Returns the first satellite record as a Python dictionary.
+    """
 
-if response.status_code == 200 :
-    data = response.json()
+    url = "https://celestrak.org/NORAD/elements/gp.php?CATNR=25544&FORMAT=JSON"
 
-    iss = data[0]
+    try:
+        response = requests.get(url, timeout=20)
+        response.raise_for_status()
 
-    print("===== VOYAGER SAT TRACKER =====")
-    print("Satellite   : ", iss["OBJECT_NAME"])
-    print("NORAD ID    : ", iss["NORAD_CAT_ID"])
-    print("Epoch       : ", iss["EPOCH"])
-    print("Inclination : ", iss["INCLINATION"])
-    print("Ecentricity : ", iss["ECCENTRICITY"])
-    print("Mean Motion : ", iss["MEAN_MOTION"])
-else :   
-    print("Failed to retrieve Satellite data ")
-    print("HTTP Status : ", response.status_code) 
+        data = response.json()
+
+        if not data:
+            raise ValueError("CelesTrak returned empty satellite data.")
+
+        return data[0]
+
+    except requests.RequestException as error:
+        raise RuntimeError(
+            f"Unable to retrieve ISS data from CelesTrak: {error}"
+        ) from error
+
+# Cache configuration
+CACHE_DURATION = 600  # 10 minutes
+
+_cached_iss_data = None
+_cache_timestamp = 0
 
 
-print("\n===== COMPLETE ISS DATA =====")
+def get_cached_iss_data():
 
-for key, value in iss.items() :
-    print(f"{key} : {value}")
-    
+    global _cached_iss_data, _cache_timestamp
+
+    current_time = time.time()
+
+    # Return cached data if still valid
+    if (
+        _cached_iss_data is not None
+        and current_time - _cache_timestamp < CACHE_DURATION
+    ):
+        return _cached_iss_data
+
+    # Fetch fresh data
+    data = get_iss_data()
+
+    _cached_iss_data = data
+    _cache_timestamp = current_time
+
+    return data
