@@ -1,3 +1,26 @@
+
+/* ==========================================
+   VOYAGER SAT TRACKER
+   SPACE MISSION CONTROL INTERFACE
+========================================== */
+
+:root {
+    font-family: "Segoe UI", Arial, sans-serif;
+
+    color: #e8eaff;
+
+    background: #070916;
+
+    --background: #070916;
+    --panel: rgba(12, 16, 38, 0.94);
+    --border: rgba(139, 130, 255, 0.16);
+
+    --blue: #62c9ff;
+    --purple: #a68cff;
+    --green: #58e6b1;
+    --muted: #858ba9;
+}
+
 * {
     margin: 0;
     padding: 0;
@@ -6,18 +29,429 @@
 
 html,
 body,
-#cesiumContainer {
+#app {
     width: 100%;
     height: 100%;
     overflow: hidden;
-    background: #020817;
 }
 
-.cesium-viewer {
+body {
+    background:
+        radial-gradient(
+            circle at 50% 45%,
+            #171536 0%,
+            #090c1d 48%,
+            #050713 100%
+        );
+}
+
+#app {
+    display: flex;
+    flex-direction: column;
+}
+
+/* TOP NAVIGATION */
+
+.topbar {
+    height: 76px;
+    flex-shrink: 0;
+
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+
+    padding: 0 30px;
+
+    background: rgba(8, 11, 29, 0.96);
+    border-bottom: 1px solid var(--border);
+
+    z-index: 10;
+}
+
+.brand {
+    display: flex;
+    align-items: center;
+    gap: 13px;
+}
+
+.brand-symbol {
+    width: 39px;
+    height: 39px;
+
+    display: grid;
+    place-items: center;
+
+    border: 1px solid var(--purple);
+    border-radius: 10px;
+
+    color: white;
+    font-size: 21px;
+    font-weight: 800;
+
+    box-shadow: 0 0 18px rgba(166, 140, 255, 0.22);
+}
+
+.brand h1 {
+    font-size: 17px;
+    letter-spacing: 3px;
+    font-weight: 700;
+}
+
+.brand span {
+    display: block;
+    margin-top: 4px;
+
+    color: var(--muted);
+    font-size: 9px;
+    letter-spacing: 2px;
+}
+
+.mission-status {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+
+    color: var(--green);
+    font-size: 10px;
+    letter-spacing: 1.5px;
+}
+
+.status-indicator {
+    display: inline-block;
+
+    width: 7px;
+    height: 7px;
+
+    border-radius: 50%;
+    background: var(--green);
+
+    box-shadow: 0 0 10px var(--green);
+}
+
+.topbar-right {
+    display: flex;
+    align-items: center;
+    gap: 20px;
+
+    color: var(--muted);
+    font-size: 10px;
+    letter-spacing: 1.5px;
+}
+
+.version {
+    color: var(--purple);
+}
+
+/* MAIN LAYOUT */
+
+.mission-interface {
+    flex: 1;
+    min-height: 0;
+
+    display: grid;
+
+    grid-template-columns: 255px minmax(0, 1fr) 265px;
+
+    gap: 12px;
+    padding: 12px;
+
+    overflow: hidden;
+}
+
+/* PANELS */
+
+.panel {
+    min-width: 0;
+    overflow-y: auto;
+
+    padding: 21px 17px;
+
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 13px;
+
+    backdrop-filter: blur(16px);
+}
+
+.panel-heading {
+    margin-bottom: 24px;
+}
+
+.eyebrow {
+    color: var(--purple);
+
+    font-size: 9px;
+    font-weight: 600;
+    letter-spacing: 1.8px;
+}
+
+.panel-heading h2,
+.globe-heading h2 {
+    margin-top: 8px;
+
+    font-size: 21px;
+    font-weight: 500;
+    letter-spacing: 0.4px;
+}
+
+/* SATELLITE CARD */
+
+.satellite-card {
+    padding: 17px;
+
+    background: linear-gradient(
+        135deg,
+        rgba(101, 81, 190, 0.18),
+        rgba(42, 106, 165, 0.08)
+    );
+
+    border: 1px solid var(--border);
+    border-radius: 10px;
+}
+
+.satellite-card h3 {
+    margin-top: 12px;
+    font-size: 16px;
+    letter-spacing: 1px;
+}
+
+.satellite-id {
+    display: block;
+    margin-top: 6px;
+
+    color: var(--muted);
+    font-size: 10px;
+}
+
+.active-indicator {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+
+    margin-top: 17px;
+
+    color: var(--green);
+    font-size: 9px;
+    letter-spacing: 1px;
+}
+
+/* PANEL INFORMATION */
+
+.panel-section {
+    margin-top: 27px;
+}
+
+.info-row,
+.module-item {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+
+    padding: 12px 0;
+
+    border-bottom: 1px solid rgba(139, 130, 255, 0.09);
+}
+
+.info-row span,
+.module-item span {
+    color: var(--muted);
+    font-size: 10px;
+}
+
+.info-row strong {
+    text-align: right;
+    color: #dfe2ff;
+
+    font-size: 9px;
+    font-weight: 500;
+}
+
+.module-status {
+    color: var(--green) !important;
+    font-size: 9px !important;
+    letter-spacing: 1px;
+}
+
+/* GLOBE SECTION */
+
+.globe-section {
+    position: relative;
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
+
+    border: 1px solid var(--border);
+    border-radius: 13px;
+
+    background: #03050d;
+}
+
+.globe-heading {
+    position: absolute;
+    top: 20px;
+    left: 22px;
+    right: 22px;
+
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+
+    z-index: 5;
+    pointer-events: none;
+}
+
+.globe-heading h2 {
+    font-size: 17px;
+}
+
+.globe-tag {
+    padding: 7px 11px;
+
+    border: 1px solid var(--border);
+    border-radius: 6px;
+
+    color: var(--blue);
+    font-size: 9px;
+    letter-spacing: 1px;
+}
+
+#cesiumContainer {
+    position: absolute;
+    inset: 0;
+
     width: 100%;
     height: 100%;
+
+    overflow: hidden;
+    background: #03050d;
 }
 
-.cesium-widget-credits {
+.globe-footer {
+    position: absolute;
+    bottom: 15px;
+    left: 20px;
+    right: 20px;
+
+    display: flex;
+    justify-content: space-between;
+
+    color: var(--muted);
+    font-size: 9px;
+    letter-spacing: 1px;
+
+    z-index: 5;
+    pointer-events: none;
+}
+
+/* RIGHT TELEMETRY */
+
+.telemetry-card {
+    margin-bottom: 12px;
+    padding: 15px;
+
+    background: rgba(105, 91, 190, 0.08);
+
+    border: 1px solid var(--border);
+    border-radius: 9px;
+}
+
+.metric-value {
+    display: flex;
+    align-items: baseline;
+    gap: 7px;
+
+    margin-top: 11px;
+
+    color: #f1efff;
+    font-size: 25px;
+    font-weight: 500;
+}
+
+.metric-value small {
+    color: var(--blue);
+    font-size: 9px;
+    letter-spacing: 1px;
+}
+
+.last-update {
+    margin-top: 25px;
+    padding-top: 17px;
+
+    border-top: 1px solid var(--border);
+}
+
+.last-update strong {
+    display: block;
+    margin-top: 9px;
+
+    color: var(--green);
     font-size: 10px;
+    font-weight: 500;
+}
+
+/* BOTTOM BAR */
+
+.bottom-bar {
+    height: 37px;
+    flex-shrink: 0;
+
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+
+    padding: 0 22px;
+
+    background: rgba(8, 11, 29, 0.96);
+    border-top: 1px solid var(--border);
+
+    color: var(--muted);
+    font-size: 9px;
+    letter-spacing: 1.2px;
+}
+
+/* RESPONSIVE LAYOUT */
+
+@media (max-width: 1050px) {
+    .mission-interface {
+        grid-template-columns: 210px minmax(0, 1fr);
+    }
+
+    .right-panel {
+        display: none;
+    }
+}
+
+@media (max-width: 700px) {
+    .topbar {
+        height: 65px;
+        padding: 0 14px;
+    }
+
+    .mission-status,
+    .topbar-right {
+        display: none;
+    }
+
+    .mission-interface {
+        grid-template-columns: 1fr;
+        padding: 8px;
+    }
+
+    .left-panel {
+        display: none;
+    }
+
+    .globe-section {
+        min-height: 0;
+    }
+
+    .bottom-bar {
+        padding: 0 10px;
+        font-size: 7px;
+    }
+
+    .bottom-bar span:nth-child(2) {
+        display: none;
+    }
 }

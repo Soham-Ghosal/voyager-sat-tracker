@@ -1,15 +1,199 @@
 
 <!doctype html>
 <html lang="en">
-  <head>
+<head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>VOYAGER SAT TRACKER</title>
-  </head>
 
-  <body>
-    <div id="cesiumContainer"></div>
+    <meta
+        name="description"
+        content="VOYAGER SAT TRACKER — Explore and track artificial satellites orbiting Earth."
+    />
+
+    <title>VOYAGER SAT TRACKER</title>
+</head>
+
+<body>
+    <div id="app">
+
+        <!-- Main Navigation -->
+        <header class="topbar">
+            <div class="brand">
+                <div class="brand-symbol">V</div>
+
+                <div>
+                    <h1>VOYAGER</h1>
+                    <span>SATELLITE TRACKING SYSTEM</span>
+                </div>
+            </div>
+
+            <div class="mission-status">
+                <span class="status-indicator"></span>
+                <span>MISSION SYSTEM ONLINE</span>
+            </div>
+
+            <div class="topbar-right">
+                <span>EARTH ORBIT</span>
+                <span class="version">V 1.0</span>
+            </div>
+        </header>
+
+        <!-- Main Mission Interface -->
+        <main class="mission-interface">
+
+            <!-- Left Panel -->
+            <aside class="panel left-panel">
+
+                <div class="panel-heading">
+                    <span class="eyebrow">MISSION CONTROL</span>
+                    <h2>Overview</h2>
+                </div>
+
+                <div class="satellite-card">
+                    <span class="eyebrow">ACTIVE SATELLITE</span>
+
+                    <h3>ISS (ZARYA)</h3>
+
+                    <span class="satellite-id">
+                        NORAD ID · 25544
+                    </span>
+
+                    <div class="active-indicator">
+                        <span class="status-indicator"></span>
+                        TRACKING ACTIVE
+                    </div>
+                </div>
+
+                <div class="panel-section">
+                    <span class="eyebrow">MISSION DETAILS</span>
+
+                    <div class="info-row">
+                        <span>Orbit Type</span>
+                        <strong>LEO</strong>
+                    </div>
+
+                    <div class="info-row">
+                        <span>Operator</span>
+                        <strong>NASA / ROSCOSMOS</strong>
+                    </div>
+
+                    <div class="info-row">
+                        <span>Object ID</span>
+                        <strong>1998-067A</strong>
+                    </div>
+                </div>
+
+                <div class="panel-section">
+                    <span class="eyebrow">SYSTEM MODULES</span>
+
+                    <div class="module-item">
+                        <span>Orbital Engine</span>
+                        <span class="module-status">READY</span>
+                    </div>
+
+                    <div class="module-item">
+                        <span>SGP4 Propagation</span>
+                        <span class="module-status">READY</span>
+                    </div>
+
+                    <div class="module-item">
+                        <span>Earth Coordinates</span>
+                        <span class="module-status">READY</span>
+                    </div>
+                </div>
+
+            </aside>
+
+            <!-- Central 3D Globe -->
+            <section class="globe-section">
+
+                <div class="globe-heading">
+                    <div>
+                        <span class="eyebrow">LIVE ORBITAL VISUALIZATION</span>
+                        <h2>Earth Observation</h2>
+                    </div>
+
+                    <span class="globe-tag">3D · EARTH</span>
+                </div>
+
+                <div id="cesiumContainer"></div>
+
+                <div class="globe-footer">
+                    <span>EARTH · WGS84</span>
+                    <span>POSITION MODEL · SGP4</span>
+                </div>
+
+            </section>
+
+            <!-- Right Panel -->
+            <aside class="panel right-panel">
+
+                <div class="panel-heading">
+                    <span class="eyebrow">SATELLITE TELEMETRY</span>
+                    <h2>ISS Data</h2>
+                </div>
+
+                <div class="telemetry-card">
+                    <span class="eyebrow">ORBITAL ALTITUDE</span>
+                    <div class="metric-value">
+                        <span id="altitudeValue">---</span>
+                        <small>KM</small>
+                    </div>
+                </div>
+
+                <div class="telemetry-card">
+                    <span class="eyebrow">LATITUDE</span>
+                    <div class="metric-value">
+                        <span id="latitudeValue">---</span>
+                        <small>DEG</small>
+                    </div>
+                </div>
+
+                <div class="telemetry-card">
+                    <span class="eyebrow">LONGITUDE</span>
+                    <div class="metric-value">
+                        <span id="longitudeValue">---</span>
+                        <small>DEG</small>
+                    </div>
+                </div>
+
+                <div class="panel-section">
+                    <span class="eyebrow">TRACKING INFORMATION</span>
+
+                    <div class="info-row">
+                        <span>Tracking Source</span>
+                        <strong>CELESTRAK</strong>
+                    </div>
+
+                    <div class="info-row">
+                        <span>Calculation</span>
+                        <strong>SGP4 + ASTROPY</strong>
+                    </div>
+
+                    <div class="info-row">
+                        <span>Coordinate Frame</span>
+                        <strong>ITRS</strong>
+                    </div>
+                </div>
+
+                <div class="last-update">
+                    <span class="eyebrow">LAST POSITION UPDATE</span>
+                    <strong id="updateTime">Awaiting data...</strong>
+                </div>
+
+            </aside>
+
+        </main>
+
+        <!-- Bottom Information Bar -->
+        <footer class="bottom-bar">
+            <span>VOYAGER SAT TRACKER</span>
+            <span>ORBITAL POSITIONS ARE COMPUTED PREDICTIONS</span>
+            <span>© 2026 VOYAGER</span>
+        </footer>
+
+    </div>
 
     <script type="module" src="/src/main.js"></script>
-  </body>
+</body>
 </html>
