@@ -10,3 +10,5 @@ PyYAML==6.0.4
 requests==2.34.2
 sgp4==2.27
 urllib3==2.8.0
+fastapi==0.165.2
+uvicorn==0.55.0
