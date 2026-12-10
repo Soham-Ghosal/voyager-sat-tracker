@@ -1,4 +1,5 @@
 .venv/
+.venv_old/
 __pycache__/
 **/__pycache__/
 *.py[cod]
@@ -9,3 +10,14 @@ node_modules/
 dist/
 **/dist/
 .DS_Store
+# Python virtual environments
+.venv/
+.venv_old/
+
+# Python cache
+__pycache__/
+*.py[cod]
+
+# Local backups and archives
+frontend/src/main-backup.js
+*.zip
