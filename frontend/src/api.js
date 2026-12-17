@@ -1,4 +1,5 @@
-// Resilient HTTP client with timeouts, abort handling, and single-flight deduplication.
+// Resilient HTTP client with timeouts, abort handling, single-flight deduplication,
+// and typed accessors for the VOYAGER SAT TRACKER v2.0 FastAPI backend.
 
 export class ApiError extends Error {
   constructor(
@@ -137,6 +138,65 @@ export function createSingleFlight(asyncFn) {
         });
       pending = promise;
       return promise;
+    }
+  };
+}
+
+export function createVoyagerApi({
+  baseUrl,
+  timeoutMs = 12000,
+  fetchImpl = globalThis.fetch
+}) {
+  const get = (endpoint, signal) =>
+    fetchJSON(baseUrl, endpoint, { timeoutMs, signal, fetchImpl });
+
+  return {
+    getHealth(signal) {
+      return get("/health", signal);
+    },
+    getSatellites({ query = "", category = "", limit = 100 } = {}, signal) {
+      const params = new URLSearchParams();
+      if (query.trim()) params.set("q", query.trim());
+      if (category.trim()) params.set("category", category.trim());
+      params.set("limit", String(limit));
+      return get(`/satellites?${params.toString()}`, signal);
+    },
+    getSatellite(noradId, signal) {
+      return get(`/satellites/${encodeURIComponent(noradId)}`, signal);
+    },
+    getPosition(noradId, { recordTrail = true } = {}, signal) {
+      const params = new URLSearchParams();
+      params.set("record_trail", String(Boolean(recordTrail)));
+      return get(`/satellites/${encodeURIComponent(noradId)}/position?${params.toString()}`, signal);
+    },
+    getBatchPositions({ ids = null, category = "" } = {}, signal) {
+      const params = new URLSearchParams();
+      if (Array.isArray(ids) && ids.length > 0) {
+        params.set("ids", ids.join(","));
+      } else if (category.trim()) {
+        params.set("category", category.trim());
+      }
+      const qs = params.toString();
+      return get(qs ? `/satellites/positions?${qs}` : "/satellites/positions", signal);
+    },
+    getOrbitalData(noradId, signal) {
+      return get(`/satellites/${encodeURIComponent(noradId)}/orbital-data`, signal);
+    },
+    getOrbitPath(noradId, { includePastMinutes = 15, durationMinutes = null, stepSeconds = null } = {}, signal) {
+      const params = new URLSearchParams();
+      if (includePastMinutes > 0) params.set("include_past_minutes", String(includePastMinutes));
+      if (durationMinutes !== null) params.set("duration_minutes", String(durationMinutes));
+      if (stepSeconds !== null) params.set("step_seconds", String(stepSeconds));
+      const qs = params.toString();
+      return get(
+        qs
+          ? `/satellites/${encodeURIComponent(noradId)}/orbit?${qs}`
+          : `/satellites/${encodeURIComponent(noradId)}/orbit`,
+        signal
+      );
+    },
+    getTrail(noradId, { limit = 120 } = {}, signal) {
+      return get(`/satellites/${encodeURIComponent(noradId)}/trail?limit=${encodeURIComponent(limit)}`, signal);
     }
   };
 }

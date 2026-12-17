@@ -1,4 +1,4 @@
-// Pure parsing, validation, formatting, and trail utilities for VOYAGER SAT TRACKER.
+// Pure parsing, validation, formatting, freshness, and trail utilities for VOYAGER SAT TRACKER.
 
 export const DEFAULT_API_BASE_URL = "http://127.0.0.1:8000";
 export const DEFAULT_TRAIL_MAX_GAP_MS = 60_000;
@@ -54,6 +54,35 @@ export function formatDegrees(value, positiveDirection, negativeDirection, decim
   return `${Math.abs(normalized).toFixed(decimals)}° ${direction}`;
 }
 
+export function formatSignedFixed(value, decimals = 1, suffix = "") {
+  const number = parseNumber(value);
+  if (number === null) return "---";
+  return `${number.toFixed(decimals)}${suffix}`;
+}
+
+export function formatAgeHours(hours) {
+  const value = parseNumber(hours);
+  if (value === null) return "---";
+  const abs = Math.abs(value);
+  const prefix = value < -0.05 ? "in " : "";
+  const suffix = value < -0.05 ? "" : " ago";
+  if (abs < 1) {
+    return `${prefix}${Math.max(1, Math.round(abs * 60))}m${suffix}`;
+  }
+  if (abs < 48) {
+    return `${prefix}${abs.toFixed(1)}h${suffix}`;
+  }
+  return `${prefix}${(abs / 24).toFixed(1)}d${suffix}`;
+}
+
+export function formatCacheAge(seconds) {
+  const value = parseNumber(seconds);
+  if (value === null || value < 0) return "---";
+  if (value < 60) return `${Math.round(value)}s ago`;
+  if (value < 3600) return `${Math.round(value / 60)}m ago`;
+  return `${(value / 3600).toFixed(1)}h ago`;
+}
+
 export function parseUtcDate(value) {
   if (!value) return null;
   if (value instanceof Date) {
@@ -63,8 +92,7 @@ export function parseUtcDate(value) {
   let input = String(value).trim();
   if (!input) return null;
 
-  // CelesTrak GP EPOCH timestamps are UTC without a trailing "Z" (e.g. "2026-12-17T06:12:34.123456").
-  // Without "Z", JavaScript interprets ISO date-time strings in the browser's local timezone.
+  // CelesTrak GP EPOCH timestamps are UTC without a trailing "Z".
   if (NAIVE_ISO_PATTERN.test(input)) {
     input = `${input.replace(" ", "T")}Z`;
   }
@@ -108,12 +136,37 @@ export function formatOrbitClass(orbitType) {
 export function formatOrbitalPeriod(meanMotion) {
   const value = parseNumber(meanMotion);
   if (value === null || value <= 0) return null;
-  return `${(1440 / value).toFixed(2)} min`;
+  const minutes = 1440 / value;
+  return `${minutes.toFixed(2)} min`;
+}
+
+export function formatPeriodMinutes(minutes) {
+  const value = parseNumber(minutes);
+  if (value === null || value <= 0) return "---";
+  if (value >= 180) {
+    const hrs = Math.floor(value / 60);
+    const mins = Math.round(value % 60);
+    return `${hrs}h ${String(mins).padStart(2, "0")}m`;
+  }
+  return `${value.toFixed(2)} min`;
+}
+
+/**
+ * Computes an approximate terminator-framing initial camera longitude/latitude
+ * so the opening view displays both sunlit Earth and night-side city lights.
+ */
+export function computeTerminatorViewpoint(date = new Date()) {
+  const utcHours =
+    date.getUTCHours() + date.getUTCMinutes() / 60 + date.getUTCSeconds() / 3600;
+  const subSolarLon = (12 - utcHours) * 15;
+  let lon = subSolarLon + 36;
+  lon = ((((lon + 180) % 360) + 360) % 360) - 180;
+  return { latitude: 18, longitude: lon, heightMeters: 21_500_000 };
 }
 
 export function validatePositionPayload(data) {
   if (!data || typeof data !== "object") {
-    throw new Error("The ISS position response is empty or invalid.");
+    throw new Error("The satellite position response is empty or invalid.");
   }
 
   const latitude = parseNumber(data.latitude);
@@ -121,7 +174,7 @@ export function validatePositionPayload(data) {
   const altitudeKm = parseNumber(data.altitude_km);
 
   if (latitude === null || longitude === null || altitudeKm === null) {
-    throw new Error("The ISS position response contains missing or invalid coordinates.");
+    throw new Error("The satellite position response contains missing or invalid coordinates.");
   }
   if (latitude < -90 || latitude > 90) {
     throw new Error(`Latitude out of range: ${latitude}.`);
@@ -133,19 +186,61 @@ export function validatePositionPayload(data) {
     throw new Error(`Altitude out of expected range: ${altitudeKm} km.`);
   }
 
+  const freshness = data.data_freshness && typeof data.data_freshness === "object"
+    ? data.data_freshness
+    : null;
   const timestampDate = parseUtcDate(data.time_utc);
+  const noradId = parseNumber(data.norad_id);
+  const speedKmS = parseNumber(data.speed_km_s);
+  const cacheStale = freshness ? Boolean(freshness.cache_stale) : Boolean(data.data_stale);
+  const elementStatus =
+    freshness && typeof freshness.element_status === "string"
+      ? freshness.element_status
+      : "fresh";
+  const warnings = Array.isArray(data.warnings)
+    ? data.warnings.filter((w) => typeof w === "string" && w.trim())
+    : typeof data.warning === "string" && data.warning.trim()
+      ? [data.warning.trim()]
+      : [];
+
   return {
+    noradId: noradId !== null ? Math.trunc(noradId) : null,
     satellite:
       typeof data.satellite === "string" && data.satellite.trim()
         ? data.satellite.trim()
-        : "ISS (ZARYA)",
+        : "UNKNOWN",
+    displayName:
+      typeof data.display_name === "string" && data.display_name.trim()
+        ? data.display_name.trim()
+        : null,
+    category: typeof data.category === "string" ? data.category : null,
     latitude,
     longitude,
     altitudeKm,
+    speedKmS,
+    propagationModel:
+      typeof data.propagation_model === "string" ? data.propagation_model : "SGP4",
+    referenceFrame:
+      typeof data.reference_frame === "string" ? data.reference_frame : "ITRS / WGS-84",
     timeUtc: typeof data.time_utc === "string" ? data.time_utc : "",
+    calculatedAtUtc:
+      typeof data.calculated_at_utc === "string" ? data.calculated_at_utc : data.time_utc || "",
     timestampMs: timestampDate ? timestampDate.getTime() : null,
-    isStale: Boolean(data.data_stale),
-    warning: typeof data.warning === "string" && data.warning.trim() ? data.warning.trim() : null
+    isMeasuredTelemetry: data.is_measured_telemetry === true,
+    isStale: cacheStale,
+    elementStatus,
+    cacheAgeSeconds: freshness
+      ? parseNumber(freshness.cache_age_seconds)
+      : parseNumber(data.data_age_seconds),
+    epochUtc: freshness && typeof freshness.epoch_utc === "string" ? freshness.epoch_utc : null,
+    epochAgeHours: freshness ? parseNumber(freshness.epoch_age_hours) : null,
+    recommendedUpdateIntervalSeconds: parseNumber(data.recommended_update_interval_seconds),
+    warning: warnings[0] || null,
+    warnings,
+    disclaimer:
+      typeof data.disclaimer === "string" && data.disclaimer.trim()
+        ? data.disclaimer.trim()
+        : "Propagated model position from CelesTrak GP orbital elements; not measured telemetry."
   };
 }
 
@@ -188,4 +283,51 @@ export function computeBackoffDelay(baseMs, failureCount, maxMs = 60_000) {
   }
   const exponent = Math.min(failureCount - 1, 5);
   return Math.min(baseMs * 2 ** exponent, maxMs);
+}
+
+export function filterCatalogLocally(satellites, { query = "", category = "" } = {}) {
+  if (!Array.isArray(satellites)) return [];
+  const needle = String(query || "").trim().toLowerCase();
+  const cat = String(category || "").trim().toLowerCase();
+
+  const ranked = [];
+  for (let i = 0; i < satellites.length; i += 1) {
+    const sat = satellites[i];
+    if (cat && String(sat.category || "").toLowerCase() !== cat) continue;
+    if (!needle) {
+      ranked.push({ rank: 0, index: i, sat });
+      continue;
+    }
+    const primary = [
+      String(sat.norad_id ?? ""),
+      sat.name || "",
+      sat.catalog_name || "",
+      sat.short_name || "",
+      sat.cospar_id || "",
+      ...(Array.isArray(sat.aliases) ? sat.aliases : [])
+    ].map((v) => v.toLowerCase());
+
+    let rank = null;
+    if (primary.some((v) => v === needle)) {
+      rank = 0;
+    } else if (primary.some((v) => v.includes(needle))) {
+      rank = 1;
+    } else {
+      const secondary = [
+        sat.operator || "",
+        sat.category || "",
+        sat.orbit_regime || "",
+        sat.mission_description || ""
+      ].map((v) => v.toLowerCase());
+      if (secondary.some((v) => v.includes(needle))) {
+        rank = 2;
+      }
+    }
+    if (rank !== null) ranked.push({ rank, index: i, sat });
+  }
+
+  if (needle) {
+    ranked.sort((a, b) => a.rank - b.rank || a.index - b.index);
+  }
+  return ranked.map((item) => item.sat);
 }

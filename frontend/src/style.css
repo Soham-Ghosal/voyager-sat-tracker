@@ -2,34 +2,35 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 /*
- * VOYAGER SAT TRACKER — Local production Tailwind CSS v4 theme & foundations
+ * VOYAGER SAT TRACKER — Aerospace Observation Terminal Theme (Tailwind CSS v4)
  */
 @theme {
+  --color-void: #03060C;
+  --color-cosmos: #060A14;
+  --color-nebula: #0B1122;
+  --color-indigo-accent: #818CF8;
+  --color-violet-accent: #A78BFA;
+
   --color-dark-primary: #8AEBFF;
   --color-dark-secondary: #A5AAF2;
-  --color-dark-background: #05070B;
+  --color-dark-background: #03060C;
   --color-dark-on-background: #E8EEF7;
-  --color-dark-surface-container-lowest: #05070B;
-  --color-dark-surface-container-low: #0D111C;
-  --color-dark-surface-container: #121726;
+  --color-dark-surface-container-lowest: #03060C;
+  --color-dark-surface-container-low: #060A14;
+  --color-dark-surface-container: #0D1324;
   --color-dark-on-surface: #E8EEF7;
-  --color-dark-on-surface-variant: #9BA6B8;
-  --color-dark-outline-variant: #263042;
+  --color-dark-on-surface-variant: #94A3B8;
+  --color-dark-outline-variant: #233047;
   --color-status-nominal: #34D399;
 
   --radius-sm: 6px;
-  --radius-control: 10px;
+  --radius-control: 9px;
   --radius-md: 12px;
-  --radius-lg: 16px;
-  --radius-xl: 20px;
+  --radius-lg: 14px;
+  --radius-xl: 18px;
   --radius-full: 9999px;
 
-  --spacing-gutter-xs: 4px;
-  --spacing-gutter-sm: 8px;
-  --spacing-gutter-md: 16px;
-  --spacing-gutter-lg: 24px;
-  --spacing-gutter-xl: 32px;
-  --spacing-page-margin: clamp(14px, 2.2vw, 30px);
+  --spacing-page-margin: clamp(12px, 1.8vw, 20px);
 
   --font-display: "Archivo", "Segoe UI", Arial, sans-serif;
   --font-headline: "Archivo", "Segoe UI", Arial, sans-serif;
@@ -38,46 +39,37 @@
   --font-label: "Commissioner", "Segoe UI", Arial, sans-serif;
   --font-mono: "Spline Sans Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 
-  --text-headline-md: 18px;
-  --text-headline-md--line-height: 24px;
+  --text-headline-md: 16px;
+  --text-headline-md--line-height: 22px;
   --text-headline-md--font-weight: 600;
 
-  --text-title-md: 14px;
-  --text-title-md--line-height: 20px;
-  --text-title-md--letter-spacing: 0.5px;
+  --text-title-md: 13px;
+  --text-title-md--line-height: 18px;
+  --text-title-md--letter-spacing: 0.4px;
   --text-title-md--font-weight: 600;
 
   --text-body-sm: 12px;
   --text-body-sm--line-height: 18px;
 
-  --text-label-sm: 10px;
-  --text-label-sm--line-height: 14px;
-  --text-label-sm--letter-spacing: 1px;
+  --text-label-sm: 9.5px;
+  --text-label-sm--line-height: 13px;
+  --text-label-sm--letter-spacing: 0.14em;
   --text-label-sm--font-weight: 600;
 
-  --text-mono-lg: 20px;
-  --text-mono-lg--line-height: 26px;
-  --text-mono-lg--font-weight: 600;
-
-  --text-mono-md: 13px;
+  --text-mono-md: 12.5px;
   --text-mono-md--line-height: 18px;
   --text-mono-md--font-weight: 500;
 
-  --text-mono-sm: 11px;
-  --text-mono-sm--line-height: 16px;
+  --text-mono-sm: 10.5px;
+  --text-mono-sm--line-height: 15px;
 }
 
 :root {
   color-scheme: dark;
-  --voyager-bg: #05070b;
-  --voyager-panel: #0d111c;
-  --voyager-panel-raised: #121726;
-  --voyager-line: #263042;
+  --voyager-bg: #03060c;
   --voyager-cyan: #8aebff;
-  --voyager-muted: #9ba6b8;
-  --voyager-green: #34d399;
-  --voyager-amber: #fbbf24;
-  --voyager-red: #f87171;
+  --voyager-indigo: #818cf8;
+  --voyager-line: rgba(148, 163, 184, 0.14);
 }
 
 @layer base {
@@ -116,42 +108,19 @@
 
   button:disabled {
     cursor: not-allowed;
-    opacity: 0.45;
+    opacity: 0.42;
   }
 
   button:focus-visible,
-  a:focus-visible {
-    outline: 2px solid var(--voyager-cyan);
-    outline-offset: 3px;
+  a:focus-visible,
+  input:focus-visible {
+    outline: 1.5px solid var(--voyager-cyan);
+    outline-offset: 2px;
   }
 
   ::selection {
-    color: #05070b;
+    color: #03060c;
     background: var(--voyager-cyan);
-  }
-
-  * {
-    scrollbar-width: thin;
-    scrollbar-color: #263042 #05070b;
-  }
-
-  *::-webkit-scrollbar {
-    width: 8px;
-    height: 8px;
-  }
-
-  *::-webkit-scrollbar-track {
-    background: #05070b;
-  }
-
-  *::-webkit-scrollbar-thumb {
-    border: 2px solid #05070b;
-    border-radius: 999px;
-    background: #263042;
-  }
-
-  *::-webkit-scrollbar-thumb:hover {
-    background: #3b4b63;
   }
 }
 
@@ -159,28 +128,70 @@
   display: none !important;
 }
 
-/* Keep the application vertically scrollable without leaking horizontal scrollbars. */
+/* Application shell: scrollable on mobile/tablet, locked full-bleed terminal on desktop. */
 #app {
   position: relative;
-  isolation: isolate;
+  display: flex;
+  flex-direction: column;
   width: 100%;
   min-height: 100vh;
   min-height: 100dvh;
   overflow-x: clip;
-  overflow-y: visible;
-  background: var(--voyager-bg);
+  background:
+    radial-gradient(ellipse 80% 55% at 15% 10%, rgba(99, 102, 241, 0.08), transparent 60%),
+    radial-gradient(ellipse 70% 50% at 85% 90%, rgba(56, 189, 248, 0.06), transparent 60%),
+    var(--voyager-bg);
 }
 
-/* Cesium owns this viewport. Keep its canvas fitted to the frame. */
+@media (min-width: 1024px) {
+  html,
+  body,
+  #app {
+    height: 100vh;
+    height: 100dvh;
+    overflow: hidden;
+  }
+}
+
+/* Cesium 3D Earth viewport */
+.globe-stage {
+  position: relative;
+  width: 100%;
+  height: 50vh;
+  height: 50dvh;
+  min-height: 320px;
+  max-height: 480px;
+  background: #03060c;
+  overflow: hidden;
+}
+
+@media (min-width: 768px) {
+  .globe-stage {
+    height: 56vh;
+    height: 56dvh;
+    min-height: 380px;
+    max-height: 560px;
+  }
+}
+
+@media (min-width: 1024px) {
+  .globe-stage {
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    height: 100%;
+    min-height: 0;
+    max-height: none;
+  }
+}
+
 #cesiumContainer {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
-  min-width: 0;
-  min-height: 0;
   overflow: hidden;
-  background: #03050b;
+  background: #03060c;
 }
 
 #cesiumContainer .cesium-viewer,
@@ -197,40 +208,376 @@
   touch-action: none;
 }
 
-.cesium-viewer-toolbar {
-  top: 12px !important;
-  right: 12px !important;
+/* Subtle edge vignette keeps floating glass panels legible over sunlit oceans/clouds. */
+.globe-vignette {
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background:
+    radial-gradient(ellipse 68% 72% at 50% 48%, transparent 50%, rgba(3, 6, 12, 0.56) 100%),
+    linear-gradient(180deg, rgba(3, 6, 12, 0.42) 0%, transparent 14%, transparent 88%, rgba(3, 6, 12, 0.52) 100%);
 }
 
-.cesium-button {
-  border: 1px solid rgba(138, 235, 255, 0.22) !important;
-  border-radius: 8px !important;
-  background: rgba(13, 17, 28, 0.92) !important;
-  color: #e8eef7 !important;
-  box-shadow: none !important;
+/* Frosted aerospace glass surfaces */
+.glass-bar {
+  background: rgba(4, 7, 15, 0.78);
+  backdrop-filter: blur(18px) saturate(140%);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
 }
 
-.cesium-button:hover {
-  border-color: rgba(138, 235, 255, 0.55) !important;
-  background: rgba(18, 23, 38, 0.98) !important;
+.glass-panel {
+  background: linear-gradient(180deg, rgba(9, 14, 28, 0.84) 0%, rgba(5, 8, 17, 0.82) 100%);
+  backdrop-filter: blur(20px) saturate(140%);
+  -webkit-backdrop-filter: blur(20px) saturate(140%);
+  border: 1px solid rgba(148, 163, 184, 0.14);
+  box-shadow:
+    0 20px 54px rgba(0, 0, 0, 0.56),
+    inset 0 1px 0 rgba(255, 255, 255, 0.06);
 }
 
-/* Consistent active toggle states for globe controls. */
-#btn-track-iss[data-active="true"] {
-  background-color: rgba(138, 235, 255, 0.22);
-  border-color: rgba(138, 235, 255, 0.8);
-  color: #e8eef7;
+.glass-dock {
+  background: rgba(6, 10, 20, 0.84);
+  backdrop-filter: blur(20px) saturate(145%);
+  -webkit-backdrop-filter: blur(20px) saturate(145%);
+  border: 1px solid rgba(148, 163, 184, 0.16);
+  box-shadow:
+    0 14px 36px rgba(0, 0, 0, 0.52),
+    inset 0 1px 0 rgba(255, 255, 255, 0.06);
 }
 
-#btn-orbit-trail[data-active="true"] {
-  border-color: rgba(138, 235, 255, 0.45);
-  background-color: rgba(138, 235, 255, 0.08);
+/* Collapsible desktop side panels */
+@media (min-width: 1024px) {
+  .side-panel-left,
+  .side-panel-right {
+    position: fixed;
+    top: 64px;
+    bottom: 46px;
+    z-index: 20;
+    transition:
+      transform 240ms cubic-bezier(0.22, 1, 0.36, 1),
+      opacity 200ms ease;
+  }
+
+  .side-panel-left {
+    left: 12px;
+    width: 272px;
+  }
+
+  .side-panel-right {
+    right: 12px;
+    width: 272px;
+  }
+
+  .side-panel-left[data-collapsed="true"] {
+    transform: translateX(calc(-100% - 24px));
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .side-panel-right[data-collapsed="true"] {
+    transform: translateX(calc(100% + 24px));
+    opacity: 0;
+    pointer-events: none;
+  }
+}
+
+@media (min-width: 1280px) {
+  .side-panel-left {
+    left: 14px;
+    width: 298px;
+  }
+
+  .side-panel-right {
+    right: 14px;
+    width: 296px;
+  }
+}
+
+@media (min-width: 1536px) {
+  .side-panel-left {
+    left: 18px;
+    width: 318px;
+  }
+
+  .side-panel-right {
+    right: 18px;
+    width: 314px;
+  }
+}
+
+/* Mobile panel tab switching (< 768px) */
+@media (max-width: 767px) {
+  .panels-grid[data-mobile-tab="telemetry"] #panel-catalog {
+    display: none;
+  }
+
+  .panels-grid[data-mobile-tab="catalog"] #panel-telemetry {
+    display: none;
+  }
+}
+
+.mobile-tab-btn {
+  flex: 1;
+  border-radius: 7px;
+  padding: 7px 10px;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #94a3b8;
+  transition: background-color 150ms ease, color 150ms ease;
+}
+
+.mobile-tab-btn[data-active="true"] {
+  background: rgba(138, 235, 255, 0.14);
+  color: #f1f5f9;
+}
+
+/* Subtle custom scrollbars inside side panels */
+.panel-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(148, 163, 184, 0.24) transparent;
+}
+
+.panel-scroll::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+
+.panel-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.panel-scroll::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.22);
+}
+
+.panel-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(148, 163, 184, 0.42);
+}
+
+/* Category filter pills */
+.filter-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+  border-radius: 999px;
+  border: 1px solid rgba(148, 163, 184, 0.16);
+  background: rgba(15, 23, 42, 0.45);
+  padding: 3px 8px;
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  color: #94a3b8;
+  transition: border-color 140ms ease, background-color 140ms ease, color 140ms ease;
+}
+
+.filter-pill:hover {
+  border-color: rgba(138, 235, 255, 0.35);
+  color: #e2e8f0;
+}
+
+.filter-pill[data-active="true"] {
+  border-color: rgba(138, 235, 255, 0.5);
+  background: rgba(138, 235, 255, 0.12);
+  color: #f8fafc;
+}
+
+/* Satellite catalog listbox rows */
+.sat-row {
+  position: relative;
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  padding: 7px 9px 7px 11px;
+  background: transparent;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+.sat-row::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 7px;
+  bottom: 7px;
+  width: 2px;
+  border-radius: 999px;
+  background: var(--sat-accent, #8aebff);
+  opacity: 0;
+  transition: opacity 150ms ease;
+}
+
+.sat-row:hover {
+  background: rgba(148, 163, 184, 0.07);
+}
+
+.sat-row[data-selected="true"] {
+  background: rgba(138, 235, 255, 0.08);
+  border-color: rgba(138, 235, 255, 0.2);
+}
+
+.sat-row[data-selected="true"]::before {
+  opacity: 1;
+}
+
+/* Loading skeleton rows */
+.skeleton-row {
+  height: 40px;
+  border-radius: 8px;
+  background: linear-gradient(
+    90deg,
+    rgba(148, 163, 184, 0.06) 25%,
+    rgba(148, 163, 184, 0.12) 50%,
+    rgba(148, 163, 184, 0.06) 75%
+  );
+  background-size: 200% 100%;
+  animation: voyager-shimmer 1.6s ease-in-out infinite;
+}
+
+@keyframes voyager-shimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
+/* Floating dock buttons */
+.dock-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 9px;
+  white-space: nowrap;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: #94a3b8;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+
+.dock-btn:hover:not(:disabled) {
+  background: rgba(148, 163, 184, 0.1);
+  color: #f1f5f9;
+}
+
+.dock-btn[data-active="true"] {
+  background: rgba(138, 235, 255, 0.13);
+  border-color: rgba(138, 235, 255, 0.34);
   color: #8aebff;
 }
 
-#btn-orbit-trail[data-active="false"] {
-  border-color: rgba(38, 48, 66, 0.8);
-  color: #9ba6b8;
+.dock-btn[data-variant="primary"][data-active="true"] {
+  background: rgba(138, 235, 255, 0.22);
+  border-color: rgba(138, 235, 255, 0.65);
+  color: #ffffff;
+}
+
+.imagery-btn {
+  height: 26px;
+  padding: 0 8px;
+  white-space: nowrap;
+  border-radius: 6px;
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #94a3b8;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+.imagery-btn:hover:not(:disabled) {
+  color: #e2e8f0;
+}
+
+.imagery-btn[data-active="true"] {
+  background: rgba(129, 140, 248, 0.22);
+  color: #f8fafc;
+}
+
+/* Header panel toggle icon buttons */
+.icon-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 7px;
+  border: 1px solid rgba(148, 163, 184, 0.16);
+  background: rgba(15, 23, 42, 0.5);
+  color: #94a3b8;
+  transition: border-color 140ms ease, color 140ms ease, background-color 140ms ease;
+}
+
+.icon-toggle-btn:hover {
+  border-color: rgba(138, 235, 255, 0.38);
+  color: #f1f5f9;
+}
+
+.icon-toggle-btn[data-active="true"] {
+  border-color: rgba(138, 235, 255, 0.32);
+  color: #8aebff;
+}
+
+/* Mission status & freshness pills */
+#mission-status-badge[data-status="other"] {
+  border-color: rgba(251, 191, 36, 0.3);
+  background: rgba(251, 191, 36, 0.1);
+  color: #fcd34d;
+}
+
+.freshness-pill {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
+  padding: 1.5px 6px;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 500;
+  letter-spacing: 0.05em;
+  white-space: nowrap;
+}
+
+.freshness-pill[data-tone="fresh"] {
+  background: rgba(52, 211, 153, 0.12);
+  color: #6ee7b7;
+}
+
+.freshness-pill[data-tone="warn"] {
+  background: rgba(251, 191, 36, 0.14);
+  color: #fcd34d;
+}
+
+.freshness-pill[data-tone="error"] {
+  background: rgba(248, 113, 113, 0.14);
+  color: #fca5a5;
+}
+
+#tracking-message[data-tone="warn"] {
+  color: #fcd34d;
+}
+
+#tracking-message[data-tone="error"] {
+  color: #fca5a5;
+}
+
+/* Subtle telemetry spinner */
+.spin-slow {
+  animation: voyager-spin 1.1s linear infinite;
+}
+
+@keyframes voyager-spin {
+  to { transform: rotate(360deg); }
 }
 
 @media (prefers-reduced-motion: reduce) {

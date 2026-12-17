@@ -3,257 +3,388 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="theme-color" content="#05070B" />
-  <meta name="description" content="VOYAGER SAT TRACKER — ISS orbital mission control." />
+  <meta name="theme-color" content="#03060C" />
+  <meta name="description" content="VOYAGER SAT TRACKER — Multi-satellite 3D orbital observation terminal powered by CesiumJS, SGP4/SDP4, Astropy, and CelesTrak GP data." />
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-  <title>VOYAGER SAT TRACKER — Orbital Mission Control</title>
+  <title>VOYAGER — Orbital Observation Terminal</title>
 
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700&family=Commissioner:wght@400;500;600&family=Spline+Sans+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
 </head>
-<body class="bg-dark-surface-container-lowest text-dark-on-surface font-body antialiased">
-  <div id="app" class="relative flex min-h-screen w-full flex-col bg-dark-surface-container-lowest">
-    <!-- Subtle star field -->
-    <div class="pointer-events-none absolute inset-0 overflow-hidden opacity-45" aria-hidden="true">
-      <svg class="absolute inset-0 h-full w-full" xmlns="http://www.w3.org/2000/svg">
-        <circle cx="9%" cy="16%" r="1" fill="#DEE1F7" opacity=".55" />
-        <circle cx="19%" cy="41%" r=".8" fill="#8AEBFF" opacity=".45" />
-        <circle cx="35%" cy="21%" r=".8" fill="#C0C1FF" opacity=".45" />
-        <circle cx="52%" cy="86%" r=".8" fill="#DEE1F7" opacity=".4" />
-        <circle cx="74%" cy="82%" r=".9" fill="#C0C1FF" opacity=".4" />
-        <circle cx="86%" cy="19%" r=".9" fill="#DEE1F7" opacity=".5" />
-        <circle cx="92%" cy="56%" r=".8" fill="#8AEBFF" opacity=".4" />
-      </svg>
-    </div>
+<body class="bg-void text-dark-on-surface font-body antialiased">
+  <div id="app">
+    <!-- Top navigation bar (first in DOM for mobile flow & accessibility; fixed z-30 on desktop) -->
+    <header class="glass-bar sticky top-0 z-30 flex min-h-[52px] w-full items-center justify-between gap-3 border-b border-white/[0.08] px-3 py-1.5 sm:px-4 lg:fixed lg:inset-x-0">
+      <div class="flex min-w-0 items-center gap-2.5">
+        <button id="btn-toggle-left" type="button" class="icon-toggle-btn hidden lg:inline-flex" data-active="true" aria-pressed="true" aria-label="Toggle satellite catalog panel" title="Toggle satellite catalog panel">
+          <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="3" y="4" width="18" height="16" rx="2" />
+            <path d="M9 4v16" />
+          </svg>
+        </button>
 
-    <header class="relative z-20 w-full px-page-margin pt-3 sm:pt-4">
-      <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2.5 border-b border-dark-outline-variant/30 pb-3">
-        <div class="flex shrink-0 items-center gap-3">
+        <div class="flex shrink-0 items-center gap-2.5">
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-            <circle cx="12" cy="12" r="4" stroke="#8AEBFF" stroke-width="1.4" />
-            <ellipse cx="12" cy="12" rx="10" ry="3.8" transform="rotate(-26 12 12)" stroke="#A5AAF2" stroke-width="1.1" />
+            <circle cx="12" cy="12" r="3.9" stroke="#8AEBFF" stroke-width="1.4" />
+            <ellipse cx="12" cy="12" rx="10" ry="3.8" transform="rotate(-26 12 12)" stroke="#818CF8" stroke-width="1.15" />
             <circle cx="19" cy="8" r="1.4" fill="#8AEBFF" />
           </svg>
-          <div class="leading-tight">
-            <div class="font-title text-sm font-semibold tracking-[.19em]">VOYAGER</div>
-            <div class="mt-1 text-[9px] tracking-[.2em] text-dark-on-surface-variant">SATELLITE TRACKER</div>
-          </div>
-        </div>
-
-        <div class="order-3 flex w-full items-center justify-between gap-3 sm:order-2 sm:contents">
-          <div class="inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-full border border-dark-outline-variant/40 bg-dark-surface-container-low/70 px-3 py-1.5 sm:order-2 sm:py-2" role="status" aria-live="polite">
-            <span id="backend-status-dot" class="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-400" aria-hidden="true"></span>
-            <span id="backend-status-label" class="font-label text-[10px] font-semibold tracking-widest text-dark-on-surface-variant">CONNECTING</span>
-          </div>
-
-          <div class="flex shrink-0 items-center gap-2.5 whitespace-nowrap sm:order-3 sm:gap-3">
-            <span class="font-label text-[10px] tracking-widest text-dark-on-surface-variant">UTC</span>
-            <time id="utc-clock" class="font-mono text-mono-md tabular-nums tracking-wide">--:--:--</time>
+          <div class="leading-none">
+            <div class="font-title text-[13.5px] font-semibold tracking-[0.22em] text-white">VOYAGER</div>
+            <div class="mt-1 hidden text-[8.5px] tracking-[0.22em] text-dark-on-surface-variant sm:block">ORBITAL OBSERVATION TERMINAL</div>
           </div>
         </div>
       </div>
+
+      <!-- Active spacecraft pill (tablet & desktop) -->
+      <div class="hidden min-w-0 items-center gap-2 rounded-full border border-white/[0.08] bg-white/[0.03] px-3 py-1 md:inline-flex" aria-label="Selected spacecraft">
+        <span id="header-target-dot" class="h-1.5 w-1.5 shrink-0 rounded-full bg-dark-primary" aria-hidden="true"></span>
+        <span id="header-target-name" class="max-w-[200px] truncate font-title text-[11.5px] font-semibold tracking-wide text-slate-100">ISS (ZARYA)</span>
+        <span class="h-3 w-px bg-white/15" aria-hidden="true"></span>
+        <span id="header-target-id" class="font-mono text-[10.5px] tabular-nums text-dark-on-surface-variant">25544</span>
+        <span id="header-target-regime" class="rounded bg-white/[0.06] px-1.5 py-0.5 font-mono text-[9px] tracking-wider text-slate-300">LEO</span>
+      </div>
+
+      <div class="flex shrink-0 items-center gap-2 sm:gap-3">
+        <div class="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-white/[0.09] bg-white/[0.03] px-2.5 py-1" role="status" aria-live="polite" title="FastAPI backend status">
+          <span id="backend-status-dot" class="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-400" aria-hidden="true"></span>
+          <span id="backend-status-label" class="font-label text-[9.5px] font-semibold tracking-[0.14em] text-slate-300">CONNECTING</span>
+        </div>
+
+        <span class="hidden h-4 w-px bg-white/10 sm:block" aria-hidden="true"></span>
+
+        <div class="flex items-baseline gap-1.5 whitespace-nowrap" title="Coordinated Universal Time">
+          <span id="utc-date" class="hidden font-mono text-[10px] tabular-nums text-slate-400 xl:inline">----</span>
+          <time id="utc-clock" class="font-mono text-[12px] font-medium tabular-nums tracking-wide text-slate-100">--:--:--</time>
+          <span class="font-label text-[9px] tracking-widest text-slate-400">UTC</span>
+        </div>
+
+        <button id="btn-toggle-right" type="button" class="icon-toggle-btn hidden lg:inline-flex" data-active="true" aria-pressed="true" aria-label="Toggle telemetry panel" title="Toggle telemetry panel">
+          <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="3" y="4" width="18" height="16" rx="2" />
+            <path d="M15 4v16" />
+          </svg>
+        </button>
+      </div>
     </header>
 
-    <main class="relative z-10 mx-auto grid w-full max-w-[1600px] flex-1 grid-cols-1 items-stretch gap-4 px-page-margin py-3.5 sm:py-4 md:grid-cols-2 lg:grid-cols-[255px_minmax(0,1fr)_275px] xl:grid-cols-[275px_minmax(0,1fr)_295px]">
-      <!-- LEFT (desktop) / BOTTOM (mobile): mission information -->
-      <aside class="order-3 flex min-w-0 flex-col justify-start lg:order-1 lg:justify-center">
-        <article class="relative flex h-full w-full flex-col gap-5 rounded-md border border-dark-outline-variant/45 bg-dark-surface-container-low p-4 sm:p-5 lg:h-auto">
-          <span class="pointer-events-none absolute left-0 top-0 h-3 w-3 rounded-tl-md border-l border-t border-dark-primary/50" aria-hidden="true"></span>
-          <span class="pointer-events-none absolute bottom-0 right-0 h-3 w-3 rounded-br-md border-b border-r border-dark-primary/50" aria-hidden="true"></span>
+    <!-- Full-bleed (desktop) / top hero (mobile & tablet) CesiumJS 3D Earth -->
+    <section class="globe-stage" aria-label="Interactive 3D Earth visualization">
+      <div id="cesiumContainer" aria-label="Interactive 3D Earth globe with tracked satellites"></div>
+      <div class="globe-vignette" aria-hidden="true"></div>
 
-          <header class="flex items-start justify-between gap-3 border-b border-dark-outline-variant/50 pb-4">
-            <div class="min-w-0">
-              <span class="font-label text-label-sm uppercase tracking-widest text-dark-on-surface-variant">Spacecraft</span>
-              <h1 id="spacecraft-title" class="mt-1 font-headline text-headline-md tracking-tight">ISS ZARYA</h1>
-              <p id="spacecraft-subtitle" class="mt-1 text-body-sm text-dark-on-surface-variant">International Space Station</p>
-            </div>
-            <span id="mission-status-label" class="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-emerald-400/25 bg-emerald-400/10 px-2 py-1 font-label text-label-sm uppercase tracking-wider text-emerald-300">
-              <span id="mission-status-dot" class="h-1.5 w-1.5 rounded-full bg-emerald-300" aria-hidden="true"></span>
-              <span id="mission-status-text">ACTIVE</span>
-            </span>
-          </header>
+      <!-- Transient viewport notices & loading indicator -->
+      <div class="pointer-events-none absolute inset-x-3 top-3 z-20 flex flex-col items-center gap-2 lg:top-[66px]">
+        <div id="globe-loading" class="glass-dock pointer-events-auto inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-[10.5px] font-medium tracking-wider text-slate-200" role="status" aria-live="polite" hidden>
+          <svg class="spin-slow h-3 w-3 text-dark-primary" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true">
+            <path d="M12 3a9 9 0 0 1 9 9" stroke-linecap="round" />
+          </svg>
+          <span id="globe-loading-text">Propagating orbit...</span>
+        </div>
 
-          <section class="flex flex-col gap-3 border-b border-dark-outline-variant/50 pb-4" aria-label="Mission profile">
-            <div class="flex items-baseline justify-between gap-3">
-              <span class="shrink-0 text-body-sm text-dark-on-surface-variant">NORAD ID</span>
-              <strong id="norad-id" class="font-mono text-mono-md tabular-nums">25544</strong>
+        <div id="globe-notice" class="pointer-events-auto max-w-md rounded-control border border-amber-400/35 bg-amber-950/85 px-3 py-1.5 text-center text-[11px] text-amber-100 backdrop-blur-md" role="status" aria-live="polite" hidden></div>
+
+        <div id="globe-error" class="pointer-events-auto max-w-lg rounded-control border border-rose-400/35 bg-rose-950/90 px-3.5 py-2.5 text-center text-xs text-rose-100 backdrop-blur-md" role="alert" hidden>
+          The 3D globe could not be initialized. Check WebGL support; propagated telemetry remains available.
+        </div>
+      </div>
+    </section>
+
+    <!-- Globe control dock (below globe on mobile/tablet, floating bottom-center on desktop) -->
+    <nav class="relative z-20 flex justify-center px-3 py-2.5 lg:pointer-events-none lg:fixed lg:inset-x-0 lg:bottom-[46px] lg:p-0" aria-label="Globe view and overlay controls">
+      <div class="glass-dock pointer-events-auto flex max-w-full flex-wrap items-center justify-center gap-0.5 rounded-xl px-1.5 py-1 sm:gap-1">
+        <button id="btn-track-sat" type="button" class="dock-btn" data-variant="primary" data-active="false" aria-pressed="false" title="Lock camera onto selected satellite">
+          <svg class="h-3.5 w-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="2.8" />
+            <circle cx="12" cy="12" r="7.5" />
+            <path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22" />
+          </svg>
+          <span id="track-button-label" class="hidden sm:inline lg:hidden xl:inline">Track</span>
+        </button>
+
+        <button id="btn-toggle-orbit" type="button" class="dock-btn" data-active="true" aria-pressed="true" title="Show or hide 3D predicted orbital trajectory">
+          <svg class="h-3.5 w-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true">
+            <ellipse cx="12" cy="12" rx="10" ry="4.5" transform="rotate(-24 12 12)" />
+            <circle cx="18.8" cy="8.5" r="1.8" fill="currentColor" stroke="none" />
+          </svg>
+          <span class="hidden sm:inline lg:hidden xl:inline">Orbit</span>
+        </button>
+
+        <button id="btn-toggle-ground" type="button" class="dock-btn" data-active="true" aria-pressed="true" title="Show or hide ground track and nadir drop-line">
+          <svg class="h-3.5 w-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-dasharray="3 2.5" aria-hidden="true">
+            <path d="M2.5 16c3.5-8 8-8 10.5 0s6.5 4 8.5-5" />
+          </svg>
+          <span class="hidden sm:inline lg:hidden xl:inline">Ground</span>
+        </button>
+
+        <button id="btn-toggle-fleet" type="button" class="dock-btn" data-active="true" aria-pressed="true" title="Show or hide all tracked catalog satellites">
+          <svg class="h-3.5 w-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true">
+            <circle cx="6" cy="15" r="2.2" />
+            <circle cx="12" cy="7" r="2.2" />
+            <circle cx="18" cy="14" r="2.2" />
+          </svg>
+          <span class="hidden sm:inline lg:hidden xl:inline">Fleet</span>
+        </button>
+
+        <button id="btn-toggle-labels" type="button" class="dock-btn" data-active="true" aria-pressed="true" title="Show or hide satellite labels on the globe">
+          <svg class="h-3.5 w-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M4 7V5h16v2M12 5v14M9 19h6" />
+          </svg>
+          <span class="hidden sm:inline lg:hidden 2xl:inline">Labels</span>
+        </button>
+
+        <span class="mx-0.5 h-5 w-px bg-white/12" aria-hidden="true"></span>
+
+        <div class="inline-flex items-center gap-0.5 rounded-lg bg-black/35 p-0.5" role="group" aria-label="Earth imagery layer">
+          <button type="button" class="imagery-btn" data-imagery-mode="orbital" data-active="true" aria-pressed="true" title="NASA Blue Marble (day) + VIIRS city lights (night)">Orbital</button>
+          <button type="button" class="imagery-btn" data-imagery-mode="clouds" data-active="false" aria-pressed="false" title="Latest NASA/NOAA-20 VIIRS true color with global clouds">Clouds</button>
+          <button type="button" class="imagery-btn" data-imagery-mode="map" data-active="false" aria-pressed="false" title="OpenStreetMap reference map">Map</button>
+        </div>
+
+        <span class="mx-0.5 h-5 w-px bg-white/12" aria-hidden="true"></span>
+
+        <button id="btn-reset-view" type="button" class="dock-btn" aria-label="Reset global Earth view" title="Reset global terminator view">
+          <svg class="h-3.5 w-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="9" />
+            <ellipse cx="12" cy="12" rx="4" ry="9" />
+            <path d="M3.5 9h17M3.5 15h17" />
+          </svg>
+          <span class="hidden 2xl:inline">Reset</span>
+        </button>
+      </div>
+    </nav>
+
+    <!-- Mobile segmented tab bar (< 768px) -->
+    <div class="px-3 pb-2 md:hidden" role="tablist" aria-label="Dashboard panels">
+      <div class="glass-dock flex gap-1 rounded-control p-1">
+        <button id="tab-telemetry" type="button" role="tab" class="mobile-tab-btn" data-active="true" aria-selected="true" aria-controls="panel-telemetry">Telemetry</button>
+        <button id="tab-catalog" type="button" role="tab" class="mobile-tab-btn" data-active="false" aria-selected="false" aria-controls="panel-catalog">Catalog &amp; Mission</button>
+      </div>
+    </div>
+
+    <!-- Side panels (stacked/tabbed on mobile, 2-col on tablet, floating left/right on desktop) -->
+    <main id="panels-grid" class="panels-grid relative z-10 grid flex-1 grid-cols-1 gap-3 px-3 pb-4 md:grid-cols-2 md:px-4 lg:contents" data-mobile-tab="telemetry">
+      <!-- LEFT: Satellite catalog & selected mission profile -->
+      <aside id="panel-catalog" class="glass-panel side-panel-left flex min-w-0 flex-col overflow-hidden rounded-xl" data-collapsed="false" aria-label="Satellite catalog and mission profile">
+        <div class="panel-scroll flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain">
+          <!-- Catalog selection -->
+          <section class="flex flex-col gap-2.5 border-b border-white/[0.08] p-3.5" aria-label="Satellite selection">
+            <div class="flex items-center justify-between gap-2">
+              <span class="font-label text-label-sm uppercase text-dark-on-surface-variant">Satellite catalog</span>
+              <span id="catalog-count" class="rounded-full bg-white/[0.06] px-2 py-0.5 font-mono text-[9.5px] tabular-nums text-slate-300">---</span>
             </div>
-            <div class="flex items-baseline justify-between gap-3">
-              <span class="shrink-0 text-body-sm text-dark-on-surface-variant">Orbit type</span>
-              <strong id="orbit-class" class="min-w-0 break-words text-right text-body-sm">Low Earth Orbit</strong>
+
+            <div class="relative">
+              <svg class="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="11" cy="11" r="7" />
+                <path d="m20 20-3.5-3.5" />
+              </svg>
+              <input id="satellite-search" type="search" autocomplete="off" spellcheck="false" placeholder="Search name, alias, NORAD…" aria-label="Search satellites by name, alias, or NORAD ID" class="w-full rounded-lg border border-white/[0.1] bg-black/40 py-1.5 pl-8 pr-7 text-[12px] text-slate-100 placeholder:text-slate-500 transition focus:border-dark-primary/50" />
+              <button id="satellite-search-clear" type="button" aria-label="Clear search" title="Clear search" class="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white" hidden>
+                <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+                  <path d="M18 6 6 18M6 6l12 12" />
+                </svg>
+              </button>
             </div>
-            <div class="flex items-baseline justify-between gap-3">
-              <span class="shrink-0 text-body-sm text-dark-on-surface-variant">Operator</span>
-              <strong id="operator-name" class="min-w-0 break-words text-right text-body-sm">NASA / Roscosmos</strong>
-            </div>
-            <div class="flex items-baseline justify-between gap-3">
-              <span class="shrink-0 text-body-sm text-dark-on-surface-variant">Launch date</span>
-              <strong id="launch-date" class="whitespace-nowrap font-mono text-mono-sm">20 NOV 1998</strong>
-            </div>
-            <div class="flex items-baseline justify-between gap-3">
-              <span class="shrink-0 text-body-sm text-dark-on-surface-variant">Object ID</span>
-              <strong id="object-id" class="whitespace-nowrap font-mono text-mono-sm">1998-067A</strong>
-            </div>
+
+            <div id="category-filters" class="flex flex-wrap gap-1" role="group" aria-label="Filter by satellite category"></div>
+
+            <div id="satellite-list" role="listbox" aria-label="Tracked satellites" class="panel-scroll flex max-h-[230px] flex-col gap-0.5 overflow-y-auto pr-0.5 lg:max-h-[28vh]"></div>
           </section>
 
-          <section class="flex flex-col gap-3" aria-label="Tracking systems">
-            <span class="font-label text-label-sm uppercase tracking-widest text-dark-on-surface-variant">Tracking systems</span>
-            <div class="flex items-baseline justify-between gap-3">
-              <span class="shrink-0 text-body-sm text-dark-on-surface-variant">Propagation</span>
-              <strong class="font-mono text-mono-sm text-dark-primary">SGP4</strong>
+          <!-- Selected mission profile -->
+          <section class="flex flex-col gap-3 p-3.5" aria-label="Selected spacecraft mission profile">
+            <div class="flex items-start justify-between gap-2.5">
+              <div class="min-w-0">
+                <div class="inline-flex items-center gap-1.5">
+                  <span id="mission-category-dot" class="h-1.5 w-1.5 rounded-full bg-dark-primary" aria-hidden="true"></span>
+                  <span id="mission-category" class="font-label text-label-sm uppercase text-dark-on-surface-variant">SPACECRAFT</span>
+                </div>
+                <h1 id="mission-title" class="mt-1 font-headline text-headline-md leading-snug tracking-tight text-white">International Space Station</h1>
+                <p id="mission-subtitle" class="mt-0.5 font-mono text-[10.5px] text-dark-on-surface-variant">ISS (ZARYA)</p>
+              </div>
+              <span id="mission-status-badge" data-status="active" class="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-emerald-400/25 bg-emerald-400/10 px-2 py-0.5 font-label text-[9px] uppercase tracking-wider text-emerald-300">
+                <span id="mission-status-dot" class="h-1.5 w-1.5 rounded-full bg-emerald-300" aria-hidden="true"></span>
+                <span id="mission-status-text">ACTIVE</span>
+              </span>
             </div>
-            <div class="flex items-baseline justify-between gap-3">
-              <span class="shrink-0 text-body-sm text-dark-on-surface-variant">Coordinates</span>
-              <strong class="font-mono text-mono-sm text-dark-primary">ITRS</strong>
-            </div>
-            <div class="flex items-baseline justify-between gap-3">
-              <span class="shrink-0 text-body-sm text-dark-on-surface-variant">Data source</span>
-              <strong class="font-mono text-mono-sm text-dark-primary">CELESTRAK GP</strong>
-            </div>
+
+            <p id="mission-description" class="text-[11.5px] leading-relaxed text-slate-300/85">Loading mission profile…</p>
+
+            <dl class="grid grid-cols-2 gap-x-3 gap-y-2.5 border-t border-white/[0.08] pt-3">
+              <div>
+                <dt class="font-label text-[8.5px] uppercase tracking-[0.14em] text-slate-400">NORAD ID</dt>
+                <dd id="norad-id" class="mt-0.5 font-mono text-[12px] tabular-nums text-slate-100">25544</dd>
+              </div>
+              <div>
+                <dt class="font-label text-[8.5px] uppercase tracking-[0.14em] text-slate-400">COSPAR ID</dt>
+                <dd id="cospar-id" class="mt-0.5 font-mono text-[11.5px] tabular-nums text-slate-100">1998-067A</dd>
+              </div>
+              <div>
+                <dt class="font-label text-[8.5px] uppercase tracking-[0.14em] text-slate-400">Orbit / Model</dt>
+                <dd id="orbit-class" class="mt-0.5 font-mono text-[11px] text-dark-primary">LEO</dd>
+              </div>
+              <div>
+                <dt class="font-label text-[8.5px] uppercase tracking-[0.14em] text-slate-400">Launched</dt>
+                <dd id="launch-date" class="mt-0.5 font-mono text-[11px] text-slate-200">20 NOV 1998</dd>
+              </div>
+              <div class="col-span-2">
+                <dt class="font-label text-[8.5px] uppercase tracking-[0.14em] text-slate-400">Operator</dt>
+                <dd id="operator-name" class="mt-0.5 text-[11.5px] leading-snug text-slate-200">---</dd>
+              </div>
+              <div class="col-span-2">
+                <dt class="font-label text-[8.5px] uppercase tracking-[0.14em] text-slate-400">Orbital data source</dt>
+                <dd id="data-source" class="mt-0.5 font-mono text-[10.5px] text-slate-300">CelesTrak GP</dd>
+              </div>
+            </dl>
           </section>
-        </article>
+        </div>
       </aside>
 
-      <!-- CENTRE (desktop) / TOP (mobile & tablet): Cesium 3D globe -->
-      <section class="order-1 flex min-w-0 flex-col justify-center md:col-span-2 lg:order-2 lg:col-span-1" aria-label="3D Earth visualization">
-        <div class="mb-3 flex flex-wrap items-center justify-between gap-3 px-1">
-          <div class="min-w-0">
-            <span class="font-label text-label-sm uppercase tracking-widest text-dark-on-surface-variant">Live orbital visualization</span>
-            <h2 class="mt-1 font-headline text-lg font-semibold tracking-tight">Earth observation</h2>
-          </div>
-          <span class="inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-full border border-dark-outline-variant/40 bg-dark-surface-container-low/70 px-3 py-1.5 font-mono text-[10px] tracking-wider text-dark-primary sm:py-2">
-            <span class="h-1.5 w-1.5 rounded-full bg-dark-primary" aria-hidden="true"></span> 3D / EARTH
-          </span>
-        </div>
-
-        <div class="globe-frame relative h-[52vh] min-h-[320px] max-h-[480px] w-full overflow-hidden rounded-lg border border-dark-outline-variant/40 bg-[#03050B] shadow-[0_0_50px_rgba(40,80,130,.08)] sm:h-[58vh] sm:min-h-[400px] sm:max-h-[580px] lg:h-[min(68vh,680px)] lg:min-h-[430px] lg:max-h-[680px]">
-          <div id="cesiumContainer" aria-label="Interactive 3D Earth globe"></div>
-          <div class="pointer-events-none absolute inset-x-3 bottom-2.5 z-10 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[9px] tracking-widest text-slate-300/85 sm:inset-x-4 sm:bottom-3">
-            <span class="whitespace-nowrap">EARTH REFERENCE <strong class="ml-1 font-mono text-slate-100">WGS84</strong></span>
-            <span class="whitespace-nowrap">POSITION MODEL <strong class="ml-1 font-mono text-slate-100">SGP4</strong></span>
-          </div>
-          <div id="globe-notice" class="absolute inset-x-3 top-3 z-20 rounded-control border border-amber-400/35 bg-amber-950/85 px-3 py-2 text-xs text-amber-100 backdrop-blur-xs sm:inset-x-4 sm:top-4" role="status" aria-live="polite" hidden></div>
-          <div id="globe-error" class="absolute inset-x-3 top-3 z-20 rounded-control border border-red-400/35 bg-red-950/85 p-3 text-xs text-red-100 backdrop-blur-xs sm:inset-x-4 sm:top-4 sm:text-sm" role="alert" hidden>
-            The 3D globe could not be initialized. Numeric telemetry remains available below.
-          </div>
-        </div>
-
-        <div class="mt-3 flex flex-wrap items-center justify-center gap-2">
-          <button id="btn-track-iss" type="button" aria-pressed="false" data-active="false" class="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-control border border-dark-primary/40 bg-dark-primary/10 px-4 py-2.5 font-label text-[10px] font-semibold tracking-widest text-dark-primary transition hover:bg-dark-primary/20 focus-visible:outline-2 focus-visible:outline-dark-primary">
-            <svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <circle cx="12" cy="12" r="3" />
-              <circle cx="12" cy="12" r="7.5" />
-              <path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22" />
-            </svg>
-            <span id="track-button-label">TRACK ISS</span>
-          </button>
-          <button id="btn-orbit-trail" type="button" aria-pressed="true" data-active="true" class="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-control border border-dark-outline-variant/50 bg-dark-surface-container-low px-4 py-2.5 font-label text-[10px] font-semibold tracking-widest text-dark-on-surface-variant transition hover:border-dark-primary/40 hover:text-dark-on-surface focus-visible:outline-2 focus-visible:outline-dark-primary">
-            <svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M3 17l5-5 4 4 9-9" />
-              <circle cx="3" cy="17" r="1.5" fill="currentColor" stroke="none" />
-              <circle cx="8" cy="12" r="1.5" fill="currentColor" stroke="none" />
-              <circle cx="12" cy="16" r="1.5" fill="currentColor" stroke="none" />
-              <circle cx="21" cy="7" r="1.5" fill="currentColor" stroke="none" />
-            </svg>
-            <span>MOVEMENT TRAIL</span>
-          </button>
-          <button id="btn-reset-view" type="button" aria-label="Reset globe view" title="Reset globe view" class="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-control border border-dark-outline-variant/50 bg-dark-surface-container-low text-dark-on-surface-variant transition hover:border-dark-primary/40 hover:text-dark-primary focus-visible:outline-2 focus-visible:outline-dark-primary">
-            <svg class="h-[18px] w-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <circle cx="12" cy="12" r="9" />
-              <ellipse cx="12" cy="12" rx="4" ry="9" />
-              <path d="M3.5 9h17M3.5 15h17" />
-            </svg>
-          </button>
-        </div>
-      </section>
-
-      <!-- RIGHT (desktop) / SECOND (mobile): live telemetry -->
-      <aside class="order-2 flex min-w-0 flex-col justify-start lg:order-3 lg:justify-center">
-        <article class="relative flex h-full w-full flex-col gap-5 rounded-md border border-dark-outline-variant/45 bg-dark-surface-container-low p-4 sm:p-5 lg:h-auto">
-          <span class="pointer-events-none absolute right-0 top-0 h-3 w-3 rounded-tr-md border-r border-t border-dark-primary/50" aria-hidden="true"></span>
-          <span class="pointer-events-none absolute bottom-0 left-0 h-3 w-3 rounded-bl-md border-b border-l border-dark-primary/50" aria-hidden="true"></span>
-
-          <header class="flex items-center justify-between gap-3 border-b border-dark-outline-variant/50 pb-4">
+      <!-- RIGHT: Propagated telemetry, 2D ground track & orbital elements -->
+      <aside id="panel-telemetry" class="glass-panel side-panel-right flex min-w-0 flex-col overflow-hidden rounded-xl" data-collapsed="false" aria-label="Propagated telemetry and orbital parameters">
+        <div class="panel-scroll flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto overscroll-contain p-3.5">
+          <header class="flex items-start justify-between gap-2 border-b border-white/[0.08] pb-3">
             <div class="min-w-0">
-              <span class="font-label text-label-sm uppercase tracking-widest text-dark-on-surface-variant">Satellite telemetry</span>
-              <h2 class="mt-1 font-headline text-headline-md">Live telemetry</h2>
+              <span class="font-label text-label-sm uppercase text-dark-on-surface-variant">Orbital state</span>
+              <h2 class="mt-0.5 font-headline text-headline-md tracking-tight text-white">Telemetry</h2>
             </div>
-            <span class="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap font-label text-label-sm tracking-widest text-amber-300" role="status" aria-live="polite">
+            <span class="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-white/[0.09] bg-white/[0.03] px-2 py-0.5 font-label text-[9px] tracking-[0.12em] text-amber-300" role="status" aria-live="polite" title="All positions are SGP4/SDP4 model calculations from CelesTrak GP elements, not measured telemetry">
               <span id="telemetry-status-dot" class="h-1.5 w-1.5 rounded-full bg-amber-400" aria-hidden="true"></span>
               <span id="telemetry-status-label">SYNCING</span>
             </span>
           </header>
 
-          <section class="border-b border-dark-outline-variant/50 pb-4">
-            <span class="font-label text-label-sm uppercase tracking-widest text-dark-on-surface-variant">Orbital altitude</span>
-            <div class="mt-2 flex items-baseline gap-2">
-              <strong id="altitude-value" class="font-mono text-3xl font-semibold tabular-nums text-dark-primary">---</strong>
-              <span class="font-mono text-mono-sm uppercase text-dark-on-surface-variant">km</span>
+          <!-- Altitude & Speed hero -->
+          <section class="grid grid-cols-[1fr_auto] items-end gap-3 border-b border-white/[0.08] pb-3.5" aria-label="Altitude and orbital speed">
+            <div class="min-w-0">
+              <span class="font-label text-[8.5px] uppercase tracking-[0.14em] text-slate-400">Altitude (WGS-84)</span>
+              <div class="mt-1 flex items-baseline gap-1.5">
+                <strong id="altitude-value" class="font-mono text-[26px] font-semibold leading-none tabular-nums text-dark-primary">---</strong>
+                <span class="font-mono text-[10.5px] text-slate-400">km</span>
+              </div>
+            </div>
+            <div class="border-l border-white/[0.08] pl-3 text-right">
+              <span class="font-label text-[8.5px] uppercase tracking-[0.14em] text-slate-400" title="Instantaneous speed magnitude in TEME frame">Speed</span>
+              <div class="mt-1 flex items-baseline justify-end gap-1">
+                <strong id="speed-value" class="font-mono text-[15px] font-medium leading-none tabular-nums text-slate-100">---</strong>
+                <span class="font-mono text-[9.5px] text-slate-400">km/s</span>
+              </div>
             </div>
           </section>
 
-          <section class="flex flex-col gap-3 border-b border-dark-outline-variant/50 pb-4" aria-label="Geographic coordinates">
-            <div class="flex items-baseline justify-between gap-3">
-              <span class="shrink-0 text-body-sm text-dark-on-surface-variant">Latitude</span>
-              <strong id="latitude-value" class="whitespace-nowrap font-mono text-mono-md tabular-nums text-dark-primary">---</strong>
+          <!-- Geographic coordinates -->
+          <section class="grid grid-cols-2 gap-3 border-b border-white/[0.08] pb-3" aria-label="Geographic coordinates">
+            <div>
+              <span class="font-label text-[8.5px] uppercase tracking-[0.14em] text-slate-400">Latitude</span>
+              <strong id="latitude-value" class="mt-0.5 block font-mono text-mono-md tabular-nums text-slate-100">---</strong>
             </div>
-            <div class="flex items-baseline justify-between gap-3">
-              <span class="shrink-0 text-body-sm text-dark-on-surface-variant">Longitude</span>
-              <strong id="longitude-value" class="whitespace-nowrap font-mono text-mono-md tabular-nums text-dark-primary">---</strong>
-            </div>
-          </section>
-
-          <section class="flex flex-col gap-3 border-b border-dark-outline-variant/50 pb-4" aria-label="Orbital elements">
-            <span class="font-label text-label-sm uppercase tracking-widest text-dark-on-surface-variant">Orbital elements</span>
-            <div class="flex items-baseline justify-between gap-3">
-              <span class="shrink-0 text-body-sm text-dark-on-surface-variant">Inclination</span>
-              <strong id="inclination-value" class="font-mono text-mono-sm tabular-nums">---</strong>
-            </div>
-            <div class="flex items-baseline justify-between gap-3">
-              <span class="shrink-0 text-body-sm text-dark-on-surface-variant">Period</span>
-              <strong id="period-value" class="font-mono text-mono-sm tabular-nums">---</strong>
-            </div>
-            <div class="flex items-baseline justify-between gap-3">
-              <span class="shrink-0 text-body-sm text-dark-on-surface-variant">Eccentricity</span>
-              <strong id="eccentricity-value" class="font-mono text-mono-sm tabular-nums">---</strong>
-            </div>
-            <div class="flex items-baseline justify-between gap-3">
-              <span class="shrink-0 text-body-sm text-dark-on-surface-variant">RAAN</span>
-              <strong id="raan-value" class="font-mono text-mono-sm tabular-nums">---</strong>
-            </div>
-            <div class="flex items-baseline justify-between gap-3">
-              <span class="shrink-0 text-body-sm text-dark-on-surface-variant">Mean anomaly</span>
-              <strong id="mean-anomaly-value" class="font-mono text-mono-sm tabular-nums">---</strong>
+            <div class="text-right">
+              <span class="font-label text-[8.5px] uppercase tracking-[0.14em] text-slate-400">Longitude</span>
+              <strong id="longitude-value" class="mt-0.5 block font-mono text-mono-md tabular-nums text-slate-100">---</strong>
             </div>
           </section>
 
-          <section class="flex flex-col gap-2">
-            <span class="font-label text-label-sm uppercase tracking-widest text-dark-on-surface-variant">Latest calculation</span>
-            <time id="calc-timestamp" class="font-mono text-mono-sm tabular-nums text-dark-on-surface">Awaiting position data...</time>
+          <!-- Compact 2D ground-track plot -->
+          <section class="flex flex-col gap-1.5 border-b border-white/[0.08] pb-3" aria-label="2D ground track projection">
+            <div class="flex items-center justify-between gap-2">
+              <span class="font-label text-[8.5px] uppercase tracking-[0.14em] text-slate-400">Ground track</span>
+              <span id="ground-track-caption" class="font-mono text-[9px] text-slate-400">Equirectangular</span>
+            </div>
+            <div id="ground-track-plot" class="w-full overflow-hidden rounded-md"></div>
           </section>
 
-          <div class="flex flex-col gap-2">
-            <p id="tracking-message" class="text-[11px] leading-relaxed text-dark-on-surface-variant" role="status" aria-live="polite">
-              Connecting to tracking API for the latest orbital elements.
-            </p>
-            <button id="btn-retry-connection" type="button" class="self-start rounded-sm border border-dark-primary/40 bg-dark-primary/10 px-2.5 py-1 font-label text-[10px] font-semibold tracking-widest text-dark-primary transition hover:bg-dark-primary/20" hidden>
-              RETRY NOW
-            </button>
-          </div>
-        </article>
+          <!-- Keplerian orbital elements & derived parameters -->
+          <section class="flex flex-col gap-2 border-b border-white/[0.08] pb-3" aria-label="Orbital elements">
+            <span class="font-label text-label-sm uppercase text-dark-on-surface-variant">Orbital parameters</span>
+            <dl class="grid grid-cols-2 gap-x-3 gap-y-2">
+              <div>
+                <dt class="text-[10.5px] text-slate-400">Inclination</dt>
+                <dd id="inclination-value" class="font-mono text-[11.5px] tabular-nums text-slate-100">---</dd>
+              </div>
+              <div class="text-right">
+                <dt class="text-[10.5px] text-slate-400">Period</dt>
+                <dd id="period-value" class="font-mono text-[11.5px] tabular-nums text-slate-100">---</dd>
+              </div>
+              <div>
+                <dt class="text-[10.5px] text-slate-400">Eccentricity</dt>
+                <dd id="eccentricity-value" class="font-mono text-[11.5px] tabular-nums text-slate-100">---</dd>
+              </div>
+              <div class="text-right">
+                <dt class="text-[10.5px] text-slate-400">RAAN</dt>
+                <dd id="raan-value" class="font-mono text-[11.5px] tabular-nums text-slate-100">---</dd>
+              </div>
+              <div>
+                <dt class="text-[10.5px] text-slate-400">Mean anomaly</dt>
+                <dd id="mean-anomaly-value" class="font-mono text-[11.5px] tabular-nums text-slate-100">---</dd>
+              </div>
+              <div class="text-right">
+                <dt class="text-[10.5px] text-slate-400">Mean motion</dt>
+                <dd id="mean-motion-value" class="font-mono text-[11.5px] tabular-nums text-slate-100">---</dd>
+              </div>
+              <div>
+                <dt class="text-[10.5px] text-slate-400" title="Derived mean perigee above WGS-84 equatorial radius">Perigee</dt>
+                <dd id="perigee-value" class="font-mono text-[11.5px] tabular-nums text-slate-200">---</dd>
+              </div>
+              <div class="text-right">
+                <dt class="text-[10.5px] text-slate-400" title="Derived mean apogee above WGS-84 equatorial radius">Apogee</dt>
+                <dd id="apogee-value" class="font-mono text-[11.5px] tabular-nums text-slate-200">---</dd>
+              </div>
+            </dl>
+          </section>
+
+          <!-- Data freshness & timestamps -->
+          <section class="flex flex-col gap-2" aria-label="Data freshness and timestamps">
+            <div class="flex items-center justify-between gap-2">
+              <span class="font-label text-[8.5px] uppercase tracking-[0.14em] text-slate-400">GP epoch</span>
+              <span id="freshness-badge" class="freshness-pill" data-tone="fresh" hidden>FRESH</span>
+            </div>
+            <div id="epoch-value" class="font-mono text-[10.5px] tabular-nums text-slate-200">---</div>
+
+            <div class="mt-0.5 grid grid-cols-1 gap-1.5 text-[10px]">
+              <div class="flex items-baseline justify-between gap-2">
+                <span class="text-slate-400">Calculated</span>
+                <time id="calc-timestamp" class="font-mono tabular-nums text-slate-200">Awaiting data…</time>
+              </div>
+              <div class="flex items-baseline justify-between gap-2">
+                <span class="text-slate-400">Cache</span>
+                <span id="cache-status" class="font-mono tabular-nums text-slate-300">---</span>
+              </div>
+            </div>
+
+            <div class="mt-1 flex flex-col gap-2 border-t border-white/[0.06] pt-2">
+              <p id="tracking-message" class="text-[10.5px] leading-relaxed text-slate-400" data-tone="muted" role="status" aria-live="polite">
+                Connecting to Voyager tracking API…
+              </p>
+              <button id="btn-retry-connection" type="button" class="self-start rounded-sm border border-dark-primary/40 bg-dark-primary/10 px-2.5 py-1 font-label text-[9.5px] font-semibold tracking-[0.12em] text-dark-primary transition hover:bg-dark-primary/20" hidden>
+                RETRY NOW
+              </button>
+            </div>
+          </section>
+        </div>
       </aside>
     </main>
 
-    <footer class="relative z-20 w-full px-page-margin pb-3 sm:pb-4">
-      <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 border-t border-dark-outline-variant/30 pt-3 text-body-sm text-dark-on-surface-variant">
-        <span>
-          Source: CelesTrak GP · Map:
-          <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer" class="underline decoration-dark-outline-variant underline-offset-2 transition hover:text-dark-on-surface">© OpenStreetMap contributors</a>
-          · 3D: CesiumJS
-        </span>
-        <span>Propagation: SGP4 · Coordinates: ITRS</span>
-        <span class="whitespace-nowrap">Epoch: <strong id="tle-epoch" class="ml-1 font-mono text-mono-sm text-dark-on-surface">---</strong></span>
+    <!-- Compact bottom tracking status & data-source attribution bar -->
+    <footer class="glass-bar z-30 flex min-h-[34px] w-full flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t border-white/[0.08] px-3 py-1.5 text-[10.5px] text-slate-400 sm:px-4 lg:fixed lg:inset-x-0 lg:bottom-0 lg:flex-nowrap lg:py-0">
+      <div class="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+        <span id="footer-model" class="font-mono text-[10px] text-slate-200">SGP4/SDP4</span>
+        <span aria-hidden="true">·</span>
+        <span>ITRS / WGS-84</span>
+        <span aria-hidden="true" class="hidden sm:inline">·</span>
+        <span class="hidden text-slate-400 sm:inline">Propagated model (not measured telemetry)</span>
+        <span aria-hidden="true" class="hidden md:inline">·</span>
+        <span id="footer-fleet-status" class="hidden font-mono text-[10px] text-slate-400 md:inline">Fleet syncing</span>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px]">
+        <span>Orbits: <a href="https://celestrak.org/" target="_blank" rel="noopener noreferrer" class="text-slate-300 underline decoration-white/20 underline-offset-2 hover:text-white">CelesTrak GP</a></span>
+        <span aria-hidden="true">·</span>
+        <span>Imagery: <a id="footer-imagery-link" href="https://earthdata.nasa.gov/eosdis/science-system-description/eosdis-components/gibs" target="_blank" rel="noopener noreferrer" class="text-slate-300 underline decoration-white/20 underline-offset-2 hover:text-white">NASA GIBS (Blue Marble &amp; VIIRS)</a></span>
+        <span aria-hidden="true">·</span>
+        <span>3D: CesiumJS</span>
+        <span class="hidden xl:inline">· Natural Earth II</span>
       </div>
     </footer>
   </div>

@@ -1,0 +1,56 @@
+# Render Blueprint for VOYAGER SAT TRACKER backend (FastAPI + persistent disk)
+# Docs: https://render.com/docs/blueprint-spec
+services:
+  - type: web
+    name: voyager-sat-tracker-api
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    plan: starter
+    region: oregon
+    autoDeploy: true
+    healthCheckPath: /health
+    disk:
+      name: voyager-data
+      mountPath: /data
+      sizeGB: 1
+    envVars:
+      - key: VOYAGER_ENV
+        value: production
+      - key: VOYAGER_CORS_ORIGINS
+        sync: false # Set to your deployed HTTPS frontend URL, e.g. https://voyager-sat-tracker.pages.dev
+      - key: VOYAGER_ALLOW_UNREGISTERED_NORAD
+        value: "false"
+      - key: VOYAGER_CACHE_DURATION_SECONDS
+        value: "7200"
+      - key: VOYAGER_STALE_CACHE_MAX_AGE_SECONDS
+        value: "604800"
+      - key: VOYAGER_FAILURE_RETRY_SECONDS
+        value: "30"
+      - key: VOYAGER_MAX_UPSTREAM_CONCURRENCY
+        value: "2"
+      - key: VOYAGER_UPSTREAM_MIN_INTERVAL_SECONDS
+        value: "0.5"
+      - key: VOYAGER_GP_DISK_CACHE_ENABLED
+        value: "true"
+      - key: VOYAGER_GP_CACHE_PATH
+        value: /data/gp_cache.json
+      - key: VOYAGER_TRAIL_STORAGE_ENABLED
+        value: "true"
+      - key: VOYAGER_TRAIL_DB_PATH
+        value: /data/voyager_trails.sqlite3
+      - key: VOYAGER_RATE_LIMIT_ENABLED
+        value: "true"
+      - key: VOYAGER_RATE_LIMIT_REQUESTS
+        value: "120"
+      - key: VOYAGER_RATE_LIMIT_EXPENSIVE_REQUESTS
+        value: "30"
+      - key: VOYAGER_RATE_LIMIT_WINDOW_SECONDS
+        value: "60"
+      - key: VOYAGER_TRUST_PROXY_HEADERS
+        value: "true"
+      - key: VOYAGER_LOG_LEVEL
+        value: INFO
+      - key: VOYAGER_LOG_FORMAT
+        value: json
+      - key: VOYAGER_IERS_AUTO_DOWNLOAD
+        value: "false"

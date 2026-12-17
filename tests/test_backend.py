@@ -278,7 +278,7 @@ def test_config_handles_invalid_env_values(monkeypatch):
     monkeypatch.setenv("VOYAGER_IERS_AUTO_DOWNLOAD", "true")
 
     loaded = config.load_settings()
-    assert loaded.cache_duration_seconds == 3600
+    assert loaded.cache_duration_seconds == 7200
     assert loaded.failure_retry_seconds == 0
     assert loaded.cors_origins == ("https://a.example", "https://b.example")
     assert loaded.celestrak_url == config.DEFAULT_CELESTRAK_URL
