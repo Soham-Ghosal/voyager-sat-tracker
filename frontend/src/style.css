@@ -1,20 +1,74 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
 /*
- * VOYAGER SAT TRACKER — Stage 3 visual foundation
- * Designed for the Stitch-inspired index.html.
- * Tailwind utility classes provide the component layout; this file provides
- * global foundations, Cesium sizing and responsive behaviour.
+ * VOYAGER SAT TRACKER — Local production Tailwind CSS v4 theme & foundations
  */
+@theme {
+  --color-dark-primary: #8AEBFF;
+  --color-dark-secondary: #A5AAF2;
+  --color-dark-background: #05070B;
+  --color-dark-on-background: #E8EEF7;
+  --color-dark-surface-container-lowest: #05070B;
+  --color-dark-surface-container-low: #0D111C;
+  --color-dark-surface-container: #121726;
+  --color-dark-on-surface: #E8EEF7;
+  --color-dark-on-surface-variant: #9BA6B8;
+  --color-dark-outline-variant: #263042;
+  --color-status-nominal: #34D399;
+
+  --radius-sm: 6px;
+  --radius-control: 10px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-xl: 20px;
+  --radius-full: 9999px;
+
+  --spacing-gutter-xs: 4px;
+  --spacing-gutter-sm: 8px;
+  --spacing-gutter-md: 16px;
+  --spacing-gutter-lg: 24px;
+  --spacing-gutter-xl: 32px;
+  --spacing-page-margin: clamp(14px, 2.2vw, 30px);
+
+  --font-display: "Archivo", "Segoe UI", Arial, sans-serif;
+  --font-headline: "Archivo", "Segoe UI", Arial, sans-serif;
+  --font-title: "Archivo", "Segoe UI", Arial, sans-serif;
+  --font-body: "Commissioner", "Segoe UI", Arial, sans-serif;
+  --font-label: "Commissioner", "Segoe UI", Arial, sans-serif;
+  --font-mono: "Spline Sans Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  --text-headline-md: 18px;
+  --text-headline-md--line-height: 24px;
+  --text-headline-md--font-weight: 600;
+
+  --text-title-md: 14px;
+  --text-title-md--line-height: 20px;
+  --text-title-md--letter-spacing: 0.5px;
+  --text-title-md--font-weight: 600;
+
+  --text-body-sm: 12px;
+  --text-body-sm--line-height: 18px;
+
+  --text-label-sm: 10px;
+  --text-label-sm--line-height: 14px;
+  --text-label-sm--letter-spacing: 1px;
+  --text-label-sm--font-weight: 600;
+
+  --text-mono-lg: 20px;
+  --text-mono-lg--line-height: 26px;
+  --text-mono-lg--font-weight: 600;
+
+  --text-mono-md: 13px;
+  --text-mono-md--line-height: 18px;
+  --text-mono-md--font-weight: 500;
+
+  --text-mono-sm: 11px;
+  --text-mono-sm--line-height: 16px;
+}
 
 :root {
   color-scheme: dark;
-  font-family: "Commissioner", "Segoe UI", Arial, sans-serif;
-  background: #05070b;
-  color: #e8eef7;
-  font-synthesis: none;
-  text-rendering: optimizeLegibility;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-
   --voyager-bg: #05070b;
   --voyager-panel: #0d111c;
   --voyager-panel-raised: #121726;
@@ -26,62 +80,98 @@
   --voyager-red: #f87171;
 }
 
-*,
-*::before,
-*::after {
-  box-sizing: border-box;
+@layer base {
+  html {
+    min-width: 320px;
+    min-height: 100%;
+    background: var(--voyager-bg);
+    font-synthesis: none;
+    text-rendering: optimizeLegibility;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    scroll-behavior: smooth;
+  }
+
+  body {
+    min-width: 320px;
+    min-height: 100vh;
+    min-height: 100dvh;
+    margin: 0;
+    overflow-x: clip;
+    background: var(--voyager-bg);
+    color: #e8eef7;
+  }
+
+  button,
+  input,
+  select,
+  textarea {
+    font-family: inherit;
+  }
+
+  button {
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  button:disabled {
+    cursor: not-allowed;
+    opacity: 0.45;
+  }
+
+  button:focus-visible,
+  a:focus-visible {
+    outline: 2px solid var(--voyager-cyan);
+    outline-offset: 3px;
+  }
+
+  ::selection {
+    color: #05070b;
+    background: var(--voyager-cyan);
+  }
+
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: #263042 #05070b;
+  }
+
+  *::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+
+  *::-webkit-scrollbar-track {
+    background: #05070b;
+  }
+
+  *::-webkit-scrollbar-thumb {
+    border: 2px solid #05070b;
+    border-radius: 999px;
+    background: #263042;
+  }
+
+  *::-webkit-scrollbar-thumb:hover {
+    background: #3b4b63;
+  }
 }
 
-html {
-  min-width: 320px;
-  min-height: 100%;
-  background: var(--voyager-bg);
-  scroll-behavior: smooth;
+[hidden] {
+  display: none !important;
 }
 
-body {
-  min-width: 320px;
-  min-height: 100vh;
-  margin: 0;
-  overflow-x: hidden;
-  background: var(--voyager-bg);
-  color: #e8eef7;
-}
-
-body,
-button,
-input,
-select,
-textarea {
-  font-family: "Commissioner", "Segoe UI", Arial, sans-serif;
-}
-
-button {
-  -webkit-tap-highlight-color: transparent;
-}
-
-button:focus-visible,
-a:focus-visible {
-  outline: 2px solid var(--voyager-cyan);
-  outline-offset: 3px;
-}
-
-::selection {
-  color: #05070b;
-  background: var(--voyager-cyan);
-}
-
-/* Keep the application scrollable on shorter screens and mobile. */
+/* Keep the application vertically scrollable without leaking horizontal scrollbars. */
 #app {
   position: relative;
   isolation: isolate;
   width: 100%;
   min-height: 100vh;
-  overflow: clip;
+  min-height: 100dvh;
+  overflow-x: clip;
+  overflow-y: visible;
   background: var(--voyager-bg);
 }
 
-/* Cesium owns this viewport. Keep its canvas fitted to the Stitch frame. */
+/* Cesium owns this viewport. Keep its canvas fitted to the frame. */
 #cesiumContainer {
   position: absolute;
   inset: 0;
@@ -107,11 +197,6 @@ a:focus-visible {
   touch-action: none;
 }
 
-/* Clean, understated Cesium controls that match the dark interface. */
-.cesium-viewer-bottom {
-  display: none !important;
-}
-
 .cesium-viewer-toolbar {
   top: 12px !important;
   right: 12px !important;
@@ -130,74 +215,22 @@ a:focus-visible {
   background: rgba(18, 23, 38, 0.98) !important;
 }
 
-.cesium-viewer-fullscreenContainer {
-  display: none !important;
+/* Consistent active toggle states for globe controls. */
+#btn-track-iss[data-active="true"] {
+  background-color: rgba(138, 235, 255, 0.22);
+  border-color: rgba(138, 235, 255, 0.8);
+  color: #e8eef7;
 }
 
-/* Keep the browser scrollbar subtle when the layout stacks on smaller screens. */
-* {
-  scrollbar-width: thin;
-  scrollbar-color: #263042 #05070b;
+#btn-orbit-trail[data-active="true"] {
+  border-color: rgba(138, 235, 255, 0.45);
+  background-color: rgba(138, 235, 255, 0.08);
+  color: #8aebff;
 }
 
-*::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
-}
-
-*::-webkit-scrollbar-track {
-  background: #05070b;
-}
-
-*::-webkit-scrollbar-thumb {
-  border: 2px solid #05070b;
-  border-radius: 999px;
-  background: #263042;
-}
-
-*::-webkit-scrollbar-thumb:hover {
-  background: #3b4b63;
-}
-
-/* Tablet and mobile: let the dashboard stack and remain vertically scrollable. */
-@media (max-width: 1023px) {
-  #app {
-    overflow: visible;
-  }
-
-  #app > main {
-    align-items: stretch;
-  }
-
-  #cesiumContainer {
-    min-height: 430px;
-  }
-}
-
-@media (max-width: 640px) {
-  #app > header {
-    padding-top: 12px;
-  }
-
-  #app > main {
-    gap: 14px;
-    padding-top: 14px;
-    padding-bottom: 14px;
-  }
-
-  #app > main section[aria-label="3D Earth visualization"] > div.relative {
-    height: 52vh;
-    min-height: 360px;
-    max-height: 520px;
-  }
-
-  #app > main section[aria-label="3D Earth visualization"] > div.relative #cesiumContainer {
-    min-height: 0;
-  }
-
-  #app > footer {
-    padding-bottom: 12px;
-  }
+#btn-orbit-trail[data-active="false"] {
+  border-color: rgba(38, 48, 66, 0.8);
+  color: #9ba6b8;
 }
 
 @media (prefers-reduced-motion: reduce) {

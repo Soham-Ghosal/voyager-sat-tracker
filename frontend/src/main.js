@@ -1,95 +1,214 @@
-
 import * as Cesium from "cesium";
-import "cesium/Build/Cesium/Widgets/widgets.css";
 import "./style.css";
+import { ApiError, createSingleFlight, fetchJSON } from "./api.js";
+import {
+  DEFAULT_API_BASE_URL,
+  computeBackoffDelay,
+  formatDegrees,
+  formatEpoch,
+  formatLaunchDate,
+  formatOrbitClass,
+  formatOrbitalPeriod,
+  isDuplicateSample,
+  normalizeApiBaseUrl,
+  parseNumber,
+  parsePositiveInt,
+  shouldResetTrail,
+  validatePositionPayload
+} from "./telemetry.js";
 
 // ==========================================
 // VOYAGER SAT TRACKER — FRONTEND APPLICATION
 // Stitch dashboard + CesiumJS + FastAPI
 // ==========================================
 
-const API_BASE_URL = "http://127.0.0.1:8000";
-const POSITION_REFRESH_MS = 5000;
-const HEALTH_REFRESH_MS = 15000;
+const env = import.meta.env || {};
+const API_BASE_URL = normalizeApiBaseUrl(env.VITE_API_BASE_URL, DEFAULT_API_BASE_URL);
+const POSITION_REFRESH_MS = parsePositiveInt(env.VITE_POSITION_REFRESH_MS, 5000, 1000);
+const HEALTH_REFRESH_MS = parsePositiveInt(env.VITE_HEALTH_REFRESH_MS, 15000, 3000);
+const ORBITAL_REFRESH_MS = parsePositiveInt(env.VITE_ORBITAL_REFRESH_MS, 600_000, 30_000);
+const REQUEST_TIMEOUT_MS = parsePositiveInt(env.VITE_REQUEST_TIMEOUT_MS, 8000, 1000);
+
 const MAX_TRAIL_POINTS = 120;
+const LIGHTING_SYNC_INTERVAL_MS = 60_000;
+const INITIAL_CAMERA_DESTINATION = Cesium.Cartesian3.fromDegrees(0, 0, 20_000_000);
+const TRACKED_VIEW_OFFSET = new Cesium.Cartesian3(0, -3_500_000, 5_500_000);
+
+const STATUS_COLORS = {
+  online: "#34D399",
+  connecting: "#FBBF24",
+  degraded: "#FBBF24",
+  offline: "#F87171"
+};
 
 const getElement = (id) => document.getElementById(id);
 
 const ui = {
-    backendStatusDot: getElement("backend-status-dot"),
-    backendStatusLabel: getElement("backend-status-label"),
-    utcClock: getElement("utc-clock"),
-    missionStatus: getElement("mission-status-label"),
-    noradId: getElement("norad-id"),
-    orbitClass: getElement("orbit-class"),
-    operatorName: getElement("operator-name"),
-    launchDate: getElement("launch-date"),
-    objectId: getElement("object-id"),
-    altitude: getElement("altitude-value"),
-    latitude: getElement("latitude-value"),
-    longitude: getElement("longitude-value"),
-    inclination: getElement("inclination-value"),
-    period: getElement("period-value"),
-    eccentricity: getElement("eccentricity-value"),
-    raan: getElement("raan-value"),
-    meanAnomaly: getElement("mean-anomaly-value"),
-    calculationTime: getElement("calc-timestamp"),
-    trackingMessage: getElement("tracking-message"),
-    orbitalEpoch: getElement("tle-epoch"),
-    trackButton: getElement("btn-track-iss"),
-    trackButtonLabel: getElement("track-button-label"),
-    trailButton: getElement("btn-orbit-trail"),
-    resetButton: getElement("btn-reset-view"),
-    globeError: getElement("globe-error")
+  backendStatusDot: getElement("backend-status-dot"),
+  backendStatusLabel: getElement("backend-status-label"),
+  telemetryStatusDot: getElement("telemetry-status-dot"),
+  telemetryStatusLabel: getElement("telemetry-status-label"),
+  utcClock: getElement("utc-clock"),
+  missionStatusDot: getElement("mission-status-dot"),
+  missionStatusText: getElement("mission-status-text"),
+  missionStatus: getElement("mission-status-label"),
+  noradId: getElement("norad-id"),
+  orbitClass: getElement("orbit-class"),
+  operatorName: getElement("operator-name"),
+  launchDate: getElement("launch-date"),
+  objectId: getElement("object-id"),
+  altitude: getElement("altitude-value"),
+  latitude: getElement("latitude-value"),
+  longitude: getElement("longitude-value"),
+  inclination: getElement("inclination-value"),
+  period: getElement("period-value"),
+  eccentricity: getElement("eccentricity-value"),
+  raan: getElement("raan-value"),
+  meanAnomaly: getElement("mean-anomaly-value"),
+  calculationTime: getElement("calc-timestamp"),
+  trackingMessage: getElement("tracking-message"),
+  retryButton: getElement("btn-retry-connection"),
+  orbitalEpoch: getElement("tle-epoch"),
+  trackButton: getElement("btn-track-iss"),
+  trackButtonLabel: getElement("track-button-label"),
+  trailButton: getElement("btn-orbit-trail"),
+  resetButton: getElement("btn-reset-view"),
+  globeError: getElement("globe-error"),
+  globeNotice: getElement("globe-notice")
 };
 
+// ==========================================
+// APPLICATION STATE
+// ==========================================
+
+const state = {
+  viewer: null,
+  issEntity: null,
+  issPositionProperty: null,
+  trailCollection: null,
+  trailPolyline: null,
+  trailPositions: [],
+  lastTrailSample: null,
+  lastLightingSyncMs: 0,
+  isTrackingISS: false,
+  isTrailVisible: true,
+  hasGlobeInitError: false,
+  isBackendOnline: false,
+  hasLoadedMetadata: false,
+  hasLoadedOrbitalData: false,
+  lastOrbitalFetchMs: 0,
+  hasValidPosition: false,
+  consecutivePositionFailures: 0,
+  consecutiveHealthFailures: 0,
+  positionRetryAfterMs: 0,
+  hasLoggedFirstPosition: false,
+  hasLoggedTileWarning: false,
+  hadTileErrorInBatch: false,
+  lastBackendState: null,
+  isStarted: false,
+  isDestroyed: false,
+  abortController: new AbortController(),
+  timers: {
+    clock: null,
+    position: null,
+    health: null
+  },
+  resizeObserver: null,
+  resizeRafId: null,
+  cleanups: []
+};
+
+// ==========================================
+// UI HELPERS
+// ==========================================
+
 function setText(element, value, fallback = "---") {
-    if (element) {
-        element.textContent = value === null || value === undefined || value === ""
-            ? fallback
-            : String(value);
+  if (!element) return;
+  element.textContent =
+    value === null || value === undefined || value === "" ? fallback : String(value);
+}
+
+function prefersReducedMotion() {
+  return (
+    typeof window !== "undefined" &&
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  );
+}
+
+function setStatusIndicator(dot, label, tone, text, withGlow = false) {
+  const color = STATUS_COLORS[tone] || STATUS_COLORS.connecting;
+  if (dot) {
+    dot.style.backgroundColor = color;
+    dot.style.boxShadow = withGlow ? `0 0 9px ${color}` : "";
+  }
+  if (label) {
+    label.textContent = text;
+    label.style.color = color;
+  }
+}
+
+function setBackendStatus(tone, message) {
+  setStatusIndicator(ui.backendStatusDot, ui.backendStatusLabel, tone, message, true);
+}
+
+function setTelemetryStatus(tone, message) {
+  setStatusIndicator(ui.telemetryStatusDot, ui.telemetryStatusLabel, tone, message, false);
+}
+
+function setTrackingFeedback(message, { showRetry = false, tone = "muted" } = {}) {
+  setText(ui.trackingMessage, message, "");
+  if (ui.trackingMessage) {
+    if (tone === "error") {
+      ui.trackingMessage.style.color = "#FCA5A5";
+    } else if (tone === "warn") {
+      ui.trackingMessage.style.color = "#FCD34D";
+    } else {
+      ui.trackingMessage.style.color = "";
     }
+  }
+  if (ui.retryButton) {
+    ui.retryButton.hidden = !showRetry;
+  }
 }
 
-function parseNumber(value) {
-    const number = typeof value === "number" ? value : Number.parseFloat(value);
-    return Number.isFinite(number) ? number : null;
+function showGlobeError(message) {
+  if (!ui.globeError) return;
+  ui.globeError.textContent = message;
+  ui.globeError.hidden = false;
 }
 
-function formatDegrees(value, positiveDirection, negativeDirection) {
-    const number = parseNumber(value);
-    if (number === null) return "---";
-
-    const direction = number < 0 ? negativeDirection : positiveDirection;
-    return `${Math.abs(number).toFixed(4)}° ${direction}`;
+function showGlobeNotice(message) {
+  if (!ui.globeNotice || state.hasGlobeInitError) return;
+  ui.globeNotice.textContent = message;
+  ui.globeNotice.hidden = false;
 }
 
-function formatEpoch(value) {
-    if (!value) return "---";
-
-    const date = new Date(value);
-    if (Number.isNaN(date.getTime())) return String(value);
-
-    return `${date.toISOString().replace("T", " ").slice(0, 19)} UTC`;
+function hideGlobeNotice() {
+  if (ui.globeNotice) {
+    ui.globeNotice.hidden = true;
+  }
 }
 
-function setBackendStatus(state, message) {
-    const colors = {
-        online: "#34D399",
-        connecting: "#FBBF24",
-        offline: "#F87171"
-    };
-    const color = colors[state] || colors.connecting;
+function setGlobeControlsEnabled(enabled) {
+  if (ui.trackButton) ui.trackButton.disabled = !enabled;
+  if (ui.trailButton) ui.trailButton.disabled = !enabled;
+  if (ui.resetButton) ui.resetButton.disabled = !enabled;
+}
 
-    if (ui.backendStatusDot) {
-        ui.backendStatusDot.style.backgroundColor = color;
-        ui.backendStatusDot.style.boxShadow = `0 0 9px ${color}`;
-    }
+function setTrackingButtonState(active) {
+  state.isTrackingISS = active;
+  if (!ui.trackButton) return;
+  ui.trackButton.setAttribute("aria-pressed", String(active));
+  ui.trackButton.dataset.active = String(active);
+  setText(ui.trackButtonLabel, active ? "STOP TRACKING" : "TRACK ISS");
+}
 
-    if (ui.backendStatusLabel) {
-        ui.backendStatusLabel.textContent = message;
-        ui.backendStatusLabel.style.color = color;
-    }
+function setTrailButtonState(visible) {
+  state.isTrailVisible = visible;
+  if (!ui.trailButton) return;
+  ui.trailButton.setAttribute("aria-pressed", String(visible));
+  ui.trailButton.dataset.active = String(visible);
 }
 
 // ==========================================
@@ -97,189 +216,165 @@ function setBackendStatus(state, message) {
 // ==========================================
 
 function updateUTCClock() {
-    if (!ui.utcClock) return;
-
-    const now = new Date();
-    ui.utcClock.textContent = now.toISOString().slice(11, 19);
-    ui.utcClock.dateTime = now.toISOString();
+  if (!ui.utcClock) return;
+  const now = new Date();
+  ui.utcClock.textContent = now.toISOString().slice(11, 19);
+  ui.utcClock.dateTime = now.toISOString();
 }
-
-updateUTCClock();
-setInterval(updateUTCClock, 1000);
 
 // ==========================================
 // CESIUM VIEWER INITIALIZATION
 // ==========================================
 
-let viewer;
-let issEntity = null;
-let issTrailEntity = null;
-let isTrackingISS = false;
-let isTrailVisible = true;
-let isPositionRequestRunning = false;
-
-const issTrailPositions = [];
-
-function showGlobeError(message) {
-    if (!ui.globeError) return;
-    ui.globeError.hidden = false;
-    ui.globeError.textContent = message;
+function hasActiveViewer() {
+  return Boolean(state.viewer && !state.viewer.isDestroyed());
 }
 
-function hideGlobeError() {
-    if (ui.globeError) ui.globeError.hidden = true;
+function requestSceneRender() {
+  if (hasActiveViewer()) {
+    state.viewer.scene.requestRender();
+  }
+}
+
+function syncSunLighting(force = false) {
+  if (!hasActiveViewer()) return;
+  const nowMs = Date.now();
+  if (!force && nowMs - state.lastLightingSyncMs < LIGHTING_SYNC_INTERVAL_MS) {
+    return;
+  }
+  state.viewer.clock.currentTime = Cesium.JulianDate.now();
+  state.lastLightingSyncMs = nowMs;
+  requestSceneRender();
 }
 
 function initializeCesium() {
-    const container = getElement("cesiumContainer");
-    if (!container) {
-        throw new Error('The Cesium container "cesiumContainer" was not found in index.html.');
+  const container = getElement("cesiumContainer");
+  if (!container) {
+    throw new Error('The Cesium container "cesiumContainer" was not found in index.html.');
+  }
+
+  // Attribution for OpenStreetMap and CesiumJS is rendered visibly in the footer.
+  const creditContainer = document.createElement("div");
+
+  const viewer = new Cesium.Viewer(container, {
+    baseLayer: false,
+    terrainProvider: new Cesium.EllipsoidTerrainProvider(),
+    creditContainer,
+    animation: false,
+    timeline: false,
+    geocoder: false,
+    homeButton: false,
+    sceneModePicker: false,
+    navigationHelpButton: false,
+    baseLayerPicker: false,
+    fullscreenButton: false,
+    infoBox: false,
+    selectionIndicator: false,
+    scene3DOnly: true,
+    shouldAnimate: false,
+    requestRenderMode: true,
+    maximumRenderTimeChange: Infinity
+  });
+
+  state.viewer = viewer;
+
+  const imageryProvider = new Cesium.UrlTemplateImageryProvider({
+    url: "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+    minimumLevel: 0,
+    maximumLevel: 16,
+    credit: "© OpenStreetMap contributors"
+  });
+
+  const removeImageryErrorListener = imageryProvider.errorEvent.addEventListener(() => {
+    state.hadTileErrorInBatch = true;
+    if (!state.hasLoggedTileWarning) {
+      state.hasLoggedTileWarning = true;
+      console.warn("VOYAGER: OpenStreetMap map tiles could not be loaded.");
     }
+    showGlobeNotice("Map imagery tiles are temporarily unavailable. Showing 3D globe ellipsoid.");
+  });
+  state.cleanups.push(removeImageryErrorListener);
 
-    viewer = new Cesium.Viewer("cesiumContainer", {
-        baseLayer: false,
-        terrainProvider: new Cesium.EllipsoidTerrainProvider(),
-        animation: false,
-        timeline: false,
-        geocoder: false,
-        homeButton: false,
-        sceneModePicker: false,
-        navigationHelpButton: false,
-        baseLayerPicker: false,
-        fullscreenButton: false,
-        infoBox: false,
-        selectionIndicator: false,
-        scene3DOnly: true,
-        shouldAnimate: false
-    });
-
-    const imageryProvider = new Cesium.UrlTemplateImageryProvider({
-        url: "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
-        credit: "© OpenStreetMap contributors"
-    });
-
-    viewer.imageryLayers.addImageryProvider(imageryProvider);
-    viewer.scene.globe.enableLighting = true;
-    viewer.scene.backgroundColor = Cesium.Color.BLACK;
-    viewer.scene.globe.showGroundAtmosphere = true;
-    viewer.scene.globe.baseColor = Cesium.Color.fromCssColorString("#091323");
-
-    viewer.camera.flyTo({
-        destination: Cesium.Cartesian3.fromDegrees(0, 0, 20000000),
-        duration: 2.5
-    });
-
-    // Keep the Cesium canvas correctly sized when the dashboard changes size.
-    if (typeof ResizeObserver !== "undefined") {
-        const resizeObserver = new ResizeObserver(() => viewer?.resize());
-        resizeObserver.observe(container);
-    }
-
-    console.info("VOYAGER: Cesium viewer initialized.");
-}
-
-try {
-    initializeCesium();
-} catch (error) {
-    console.error("VOYAGER: Cesium initialization failed.", error);
-    showGlobeError("The 3D globe could not be initialized. Check the browser console.");
-}
-
-// ==========================================
-// API HELPERS
-// ==========================================
-
-async function fetchJSON(endpoint) {
-    const response = await fetch(`${API_BASE_URL}${endpoint}`);
-
-    if (!response.ok) {
-        let detail = `HTTP ${response.status}`;
-        try {
-            const errorBody = await response.json();
-            if (errorBody?.detail) detail = errorBody.detail;
-        } catch {
-            // Keep the HTTP status message when the response is not JSON.
+  let wasLoadingTiles = false;
+  const removeTileProgressListener = viewer.scene.globe.tileLoadProgressEvent.addEventListener(
+    (remaining) => {
+      if (remaining > 0) {
+        if (!wasLoadingTiles) {
+          wasLoadingTiles = true;
+          state.hadTileErrorInBatch = false;
         }
-        throw new Error(detail);
+        return;
+      }
+      if (wasLoadingTiles && !state.hadTileErrorInBatch && state.hasLoggedTileWarning) {
+        state.hasLoggedTileWarning = false;
+        hideGlobeNotice();
+      }
+      wasLoadingTiles = false;
+      requestSceneRender();
     }
+  );
+  state.cleanups.push(removeTileProgressListener);
 
-    return response.json();
-}
+  viewer.imageryLayers.addImageryProvider(imageryProvider);
+  viewer.scene.globe.enableLighting = true;
+  viewer.scene.globe.showGroundAtmosphere = true;
+  viewer.scene.globe.baseColor = Cesium.Color.fromCssColorString("#091323");
+  viewer.scene.backgroundColor = Cesium.Color.fromCssColorString("#03050B");
 
-// ==========================================
-// BACKEND HEALTH
-// ==========================================
+  const controller = viewer.scene.screenSpaceCameraController;
+  controller.minimumZoomDistance = 200_000;
+  controller.maximumZoomDistance = 60_000_000;
+  controller.enableCollisionDetection = true;
 
-async function checkBackendHealth() {
-    try {
-        const health = await fetchJSON("/health");
-        const healthy = health.status?.toLowerCase() === "healthy";
-        setBackendStatus(healthy ? "online" : "connecting", healthy ? "API ONLINE" : "API CHECK");
-        return healthy;
-    } catch (error) {
-        setBackendStatus("offline", "API OFFLINE");
-        console.error("VOYAGER: Backend health check failed.", error.message);
-        return false;
+  syncSunLighting(true);
+
+  viewer.camera.flyTo({
+    destination: INITIAL_CAMERA_DESTINATION,
+    duration: prefersReducedMotion() ? 0 : 2.5
+  });
+
+  const removeTrackedListener = viewer.trackedEntityChanged.addEventListener((entity) => {
+    const trackingNow = Boolean(entity && state.issEntity && entity === state.issEntity);
+    if (trackingNow !== state.isTrackingISS) {
+      setTrackingButtonState(trackingNow);
     }
-}
+    requestSceneRender();
+  });
+  state.cleanups.push(removeTrackedListener);
 
-// ==========================================
-// MISSION METADATA
-// ==========================================
+  const canvas = viewer.scene.canvas;
+  const onContextLost = (event) => {
+    event.preventDefault();
+    console.warn("VOYAGER: WebGL context lost.");
+    showGlobeNotice("3D graphics context was interrupted. Waiting for browser recovery...");
+  };
+  const onContextRestored = () => {
+    console.info("VOYAGER: WebGL context restored.");
+    hideGlobeNotice();
+    requestSceneRender();
+  };
+  canvas.addEventListener("webglcontextlost", onContextLost, false);
+  canvas.addEventListener("webglcontextrestored", onContextRestored, false);
+  state.cleanups.push(() => {
+    canvas.removeEventListener("webglcontextlost", onContextLost, false);
+    canvas.removeEventListener("webglcontextrestored", onContextRestored, false);
+  });
 
-async function loadMissionMetadata() {
-    try {
-        const data = await fetchJSON("/satellite/iss/metadata");
-
-        setText(ui.noradId, data.norad_id);
-        setText(ui.orbitClass, data.orbit_type?.replace(/\s*\([^)]*\)/, ""));
-        setText(ui.operatorName, data.operator);
-        setText(ui.launchDate, data.launch_date
-            ? new Date(`${data.launch_date}T00:00:00Z`).toLocaleDateString("en-GB", {
-                day: "2-digit", month: "short", year: "numeric", timeZone: "UTC"
-            }).toUpperCase()
-            : "---");
-        setText(ui.objectId, data.cospar_id);
-
-        if (ui.missionStatus && data.status) {
-            const statusText = data.status.toUpperCase();
-            ui.missionStatus.lastChild.textContent = ` ${statusText}`;
+  if (typeof ResizeObserver !== "undefined") {
+    state.resizeObserver = new ResizeObserver(() => {
+      if (state.resizeRafId !== null) return;
+      state.resizeRafId = requestAnimationFrame(() => {
+        state.resizeRafId = null;
+        if (hasActiveViewer()) {
+          state.viewer.resize();
+          requestSceneRender();
         }
+      });
+    });
+    state.resizeObserver.observe(container);
+  }
 
-        console.info("VOYAGER: ISS mission metadata loaded.");
-    } catch (error) {
-        console.error("VOYAGER: Could not load mission metadata.", error.message);
-        setText(ui.trackingMessage, "Mission metadata is temporarily unavailable.");
-    }
-}
-
-// ==========================================
-// ORBITAL ELEMENTS
-// ==========================================
-
-async function loadOrbitalData() {
-    try {
-        const data = await fetchJSON("/satellite/iss/orbital-data");
-
-        const inclination = parseNumber(data.inclination);
-        const meanMotion = parseNumber(data.mean_motion);
-        const eccentricity = parseNumber(data.eccentricity);
-        const raan = parseNumber(data.raan);
-        const meanAnomaly = parseNumber(data.mean_anomaly);
-
-        setText(ui.inclination, inclination === null ? null : `${inclination.toFixed(2)}°`);
-        setText(ui.period, meanMotion && meanMotion > 0
-            ? `${(1440 / meanMotion).toFixed(2)} min`
-            : null);
-        setText(ui.eccentricity, eccentricity === null ? null : eccentricity.toFixed(6));
-        setText(ui.raan, raan === null ? null : `${raan.toFixed(2)}°`);
-        setText(ui.meanAnomaly, meanAnomaly === null ? null : `${meanAnomaly.toFixed(2)}°`);
-        setText(ui.orbitalEpoch, formatEpoch(data.epoch));
-
-        console.info("VOYAGER: ISS orbital elements loaded.");
-    } catch (error) {
-        console.error("VOYAGER: Could not load orbital elements.", error.message);
-    }
+  console.info("VOYAGER: Cesium viewer initialized.");
 }
 
 // ==========================================
@@ -287,197 +382,609 @@ async function loadOrbitalData() {
 // ==========================================
 
 function updateISSMarker(position, satelliteName) {
-    if (!viewer) return;
+  if (!hasActiveViewer()) return;
 
-    if (!issEntity) {
-        issEntity = viewer.entities.add({
-            name: satelliteName || "ISS (ZARYA)",
-            position,
-            point: {
-                pixelSize: 12,
-                color: Cesium.Color.LIME,
-                outlineColor: Cesium.Color.BLACK,
-                outlineWidth: 2,
-                disableDepthTestDistance: Number.POSITIVE_INFINITY
-            },
-            label: {
-                text: "ISS (ZARYA)",
-                font: "14px sans-serif",
-                fillColor: Cesium.Color.WHITE,
-                outlineColor: Cesium.Color.BLACK,
-                outlineWidth: 2,
-                style: Cesium.LabelStyle.FILL_AND_OUTLINE,
-                verticalOrigin: Cesium.VerticalOrigin.BOTTOM,
-                pixelOffset: new Cesium.Cartesian2(0, -14),
-                disableDepthTestDistance: Number.POSITIVE_INFINITY
-            }
-        });
+  const labelText = satelliteName || "ISS (ZARYA)";
+
+  if (!state.issEntity) {
+    state.issPositionProperty = new Cesium.ConstantPositionProperty(position);
+    state.issEntity = state.viewer.entities.add({
+      name: labelText,
+      position: state.issPositionProperty,
+      viewFrom: new Cesium.ConstantProperty(TRACKED_VIEW_OFFSET),
+      point: {
+        pixelSize: 12,
+        color: Cesium.Color.LIME,
+        outlineColor: Cesium.Color.BLACK,
+        outlineWidth: 2,
+        disableDepthTestDistance: Number.POSITIVE_INFINITY
+      },
+      label: {
+        text: labelText,
+        font: '600 13px "Archivo", sans-serif',
+        fillColor: Cesium.Color.WHITE,
+        outlineColor: Cesium.Color.BLACK,
+        outlineWidth: 2,
+        style: Cesium.LabelStyle.FILL_AND_OUTLINE,
+        verticalOrigin: Cesium.VerticalOrigin.BOTTOM,
+        pixelOffset: new Cesium.Cartesian2(0, -14),
+        disableDepthTestDistance: Number.POSITIVE_INFINITY
+      }
+    });
+  } else {
+    state.issPositionProperty.setValue(position);
+    if (state.issEntity.name !== labelText) {
+      state.issEntity.name = labelText;
+      if (state.issEntity.label) {
+        state.issEntity.label.text = labelText;
+      }
+    }
+  }
+}
+
+function updateISSTrail(sample) {
+  if (!hasActiveViewer()) return;
+
+  if (isDuplicateSample(state.lastTrailSample, sample)) {
+    return;
+  }
+
+  if (shouldResetTrail(state.lastTrailSample, sample)) {
+    state.trailPositions.length = 0;
+  }
+
+  state.trailPositions.push(Cesium.Cartesian3.clone(sample.position));
+  if (state.trailPositions.length > MAX_TRAIL_POINTS) {
+    state.trailPositions.shift();
+  }
+  state.lastTrailSample = sample;
+
+  if (state.trailPositions.length < 2) {
+    if (state.trailPolyline) {
+      state.trailPolyline.show = false;
+    }
+    return;
+  }
+
+  if (!state.trailCollection) {
+    state.trailCollection = state.viewer.scene.primitives.add(new Cesium.PolylineCollection());
+    state.trailPolyline = state.trailCollection.add({
+      positions: state.trailPositions.slice(),
+      width: 2.5,
+      show: state.isTrailVisible,
+      material: Cesium.Material.fromType("PolylineGlow", {
+        glowPower: 0.12,
+        color: Cesium.Color.CYAN
+      })
+    });
+  } else {
+    state.trailPolyline.positions = state.trailPositions.slice();
+    state.trailPolyline.show = state.isTrailVisible;
+  }
+}
+
+// ==========================================
+// API REQUESTS (SINGLE-FLIGHT GUARDED)
+// ==========================================
+
+function requestApi(endpoint) {
+  return fetchJSON(API_BASE_URL, endpoint, {
+    timeoutMs: REQUEST_TIMEOUT_MS,
+    signal: state.abortController.signal
+  });
+}
+
+function isAbortError(error) {
+  return state.isDestroyed || (error instanceof ApiError && error.isAbort);
+}
+
+const healthTask = createSingleFlight(async () => {
+  try {
+    const health = await requestApi("/health");
+    const healthy = health?.status?.toLowerCase() === "healthy";
+    const wasOffline = !state.isBackendOnline && state.lastBackendState === "offline";
+
+    state.isBackendOnline = healthy;
+    state.consecutiveHealthFailures = 0;
+
+    if (state.lastBackendState !== (healthy ? "online" : "connecting")) {
+      if (healthy) {
+        console.info("VOYAGER: Backend API is online.");
+      } else {
+        console.warn("VOYAGER: Backend health check returned unexpected status.", health?.status);
+      }
+      state.lastBackendState = healthy ? "online" : "connecting";
+    }
+
+    setBackendStatus(healthy ? "online" : "connecting", healthy ? "API ONLINE" : "API CHECK");
+
+    if (healthy && wasOffline) {
+      state.consecutivePositionFailures = 0;
+      state.positionRetryAfterMs = 0;
+    }
+
+    return { healthy, recovered: healthy && wasOffline };
+  } catch (error) {
+    if (isAbortError(error)) return { healthy: false, recovered: false };
+
+    state.isBackendOnline = false;
+    state.consecutiveHealthFailures += 1;
+
+    if (state.lastBackendState !== "offline") {
+      console.error("VOYAGER: Backend health check failed.", error.message);
+      state.lastBackendState = "offline";
+    }
+
+    setBackendStatus("offline", "API OFFLINE");
+    setTelemetryStatus("offline", "OFFLINE");
+    setTrackingFeedback(
+      state.hasValidPosition
+        ? "Backend API is unreachable. Displaying the last successfully calculated position."
+        : "Backend API is unreachable. Start the FastAPI server or check your connection.",
+      { showRetry: true, tone: "error" }
+    );
+    return { healthy: false, recovered: false };
+  }
+});
+
+const metadataTask = createSingleFlight(async () => {
+  try {
+    const data = await requestApi("/satellite/iss/metadata");
+    if (!data || typeof data !== "object") {
+      throw new Error("Mission metadata response is invalid.");
+    }
+
+    setText(ui.noradId, data.norad_id);
+    setText(ui.orbitClass, formatOrbitClass(data.orbit_type));
+    setText(ui.operatorName, data.operator);
+    setText(ui.launchDate, formatLaunchDate(data.launch_date));
+    setText(ui.objectId, data.cospar_id);
+
+    if (typeof data.status === "string" && data.status.trim()) {
+      const normalizedStatus = data.status.trim().toUpperCase();
+      setText(ui.missionStatusText, normalizedStatus, "ACTIVE");
+      const isActive = normalizedStatus === "ACTIVE";
+      if (ui.missionStatusDot) {
+        ui.missionStatusDot.style.backgroundColor = isActive ? "" : "#FBBF24";
+      }
+      if (ui.missionStatus) {
+        ui.missionStatus.style.color = isActive ? "" : "#FCD34D";
+      }
+    }
+
+    state.hasLoadedMetadata = true;
+    console.info("VOYAGER: ISS mission metadata loaded.");
+    return true;
+  } catch (error) {
+    if (isAbortError(error)) return false;
+    console.error("VOYAGER: Could not load mission metadata.", error.message);
+    if (!state.hasValidPosition) {
+      setTrackingFeedback("Mission metadata is temporarily unavailable.", {
+        showRetry: true,
+        tone: "warn"
+      });
+    }
+    return false;
+  }
+});
+
+const orbitalDataTask = createSingleFlight(async () => {
+  try {
+    const data = await requestApi("/satellite/iss/orbital-data");
+    if (!data || typeof data !== "object") {
+      throw new Error("Orbital elements response is invalid.");
+    }
+
+    const inclination = parseNumber(data.inclination);
+    const eccentricity = parseNumber(data.eccentricity);
+    const raan = parseNumber(data.raan);
+    const meanAnomaly = parseNumber(data.mean_anomaly);
+
+    setText(ui.inclination, inclination === null ? null : `${inclination.toFixed(2)}°`);
+    setText(ui.period, formatOrbitalPeriod(data.mean_motion));
+    setText(ui.eccentricity, eccentricity === null ? null : eccentricity.toFixed(6));
+    setText(ui.raan, raan === null ? null : `${raan.toFixed(2)}°`);
+    setText(ui.meanAnomaly, meanAnomaly === null ? null : `${meanAnomaly.toFixed(2)}°`);
+    setText(ui.orbitalEpoch, formatEpoch(data.epoch));
+
+    state.hasLoadedOrbitalData = true;
+    state.lastOrbitalFetchMs = Date.now();
+    console.info("VOYAGER: ISS orbital elements loaded.");
+    return true;
+  } catch (error) {
+    if (isAbortError(error)) return false;
+    console.error("VOYAGER: Could not load orbital elements.", error.message);
+    if (!state.hasValidPosition && state.isBackendOnline) {
+      setTrackingFeedback(
+        "Orbital elements are temporarily unavailable from CelesTrak. Retrying automatically.",
+        { showRetry: true, tone: "warn" }
+      );
+    }
+    return false;
+  }
+});
+
+function updatePositionReadout(parsed) {
+  setText(ui.altitude, parsed.altitudeKm.toFixed(1));
+  setText(ui.latitude, formatDegrees(parsed.latitude, "N", "S"));
+  setText(ui.longitude, formatDegrees(parsed.longitude, "E", "W"));
+  setText(ui.calculationTime, formatEpoch(parsed.timeUtc));
+  if (ui.calculationTime && parsed.timeUtc) {
+    ui.calculationTime.dateTime = parsed.timeUtc;
+  }
+
+  if (parsed.isStale) {
+    setTelemetryStatus("degraded", "CACHED");
+    setTrackingFeedback(
+      parsed.warning ||
+        "CelesTrak is temporarily unavailable. Propagating from previously fetched orbital elements.",
+      { showRetry: false, tone: "warn" }
+    );
+  } else {
+    setTelemetryStatus("online", "LIVE");
+    setTrackingFeedback(
+      "Position calculated from the latest available CelesTrak GP orbital elements.",
+      { showRetry: false, tone: "muted" }
+    );
+  }
+}
+
+const positionTask = createSingleFlight(async () => {
+  try {
+    const raw = await requestApi("/satellite/iss");
+    const parsed = validatePositionPayload(raw);
+
+    state.isBackendOnline = true;
+    state.consecutivePositionFailures = 0;
+    state.positionRetryAfterMs = 0;
+    state.hasValidPosition = true;
+    setBackendStatus("online", "API ONLINE");
+    state.lastBackendState = "online";
+
+    // Always update numeric telemetry even if WebGL/Cesium failed to initialize.
+    updatePositionReadout(parsed);
+
+    if (hasActiveViewer()) {
+      const position = Cesium.Cartesian3.fromDegrees(
+        parsed.longitude,
+        parsed.latitude,
+        parsed.altitudeKm * 1000
+      );
+      updateISSMarker(position, parsed.satellite);
+      updateISSTrail({
+        position,
+        timeUtc: parsed.timeUtc,
+        timestampMs: parsed.timestampMs
+      });
+      syncSunLighting(false);
+      requestSceneRender();
+    }
+
+    if (!state.hasLoggedFirstPosition) {
+      state.hasLoggedFirstPosition = true;
+      console.info("VOYAGER: First ISS position received.", {
+        latitude: parsed.latitude,
+        longitude: parsed.longitude,
+        altitude_km: parsed.altitudeKm,
+        time_utc: parsed.timeUtc
+      });
     } else {
-        issEntity.position = position;
-    }
-}
-
-function updateISSTrail(position) {
-    if (!viewer) return;
-
-    issTrailPositions.push(position);
-    if (issTrailPositions.length > MAX_TRAIL_POINTS) {
-        issTrailPositions.shift();
+      console.debug("VOYAGER: ISS position updated.", {
+        latitude: parsed.latitude,
+        longitude: parsed.longitude,
+        altitude_km: parsed.altitudeKm,
+        time_utc: parsed.timeUtc
+      });
     }
 
-    if (issTrailPositions.length < 2) return;
+    return true;
+  } catch (error) {
+    if (isAbortError(error)) return false;
 
-    if (!issTrailEntity) {
-        issTrailEntity = viewer.entities.add({
-            name: "ISS Recent Movement Trail",
-            show: isTrailVisible,
-            polyline: {
-                positions: issTrailPositions.slice(),
-                width: 2.5,
-                material: new Cesium.PolylineGlowMaterialProperty({
-                    glowPower: 0.12,
-                    color: Cesium.Color.CYAN
-                }),
-                clampToGround: false
-            }
-        });
+    state.consecutivePositionFailures += 1;
+    state.positionRetryAfterMs =
+      error instanceof ApiError && error.retryAfterSeconds !== null
+        ? error.retryAfterSeconds * 1000
+        : 0;
+    const isNetwork = error instanceof ApiError && error.isNetworkError;
+    const isUpstream = error instanceof ApiError && (error.status === 502 || error.status === 503);
+
+    if (state.consecutivePositionFailures === 1) {
+      console.error("VOYAGER: ISS position update failed.", error.message);
+    }
+
+    if (isNetwork) {
+      state.isBackendOnline = false;
+      state.lastBackendState = "offline";
+      setBackendStatus("offline", "API OFFLINE");
+      setTelemetryStatus("offline", "OFFLINE");
+      setTrackingFeedback(
+        state.hasValidPosition
+          ? "Backend API is unreachable. Displaying the last successfully calculated position."
+          : "Backend API is unreachable. Start the FastAPI server or check your connection.",
+        { showRetry: true, tone: "error" }
+      );
+    } else if (isUpstream) {
+      setTelemetryStatus("degraded", "DEGRADED");
+      setTrackingFeedback(
+        state.hasValidPosition
+          ? "CelesTrak data is temporarily unavailable. Showing the last valid position."
+          : error.message || "CelesTrak orbital data is temporarily unavailable.",
+        { showRetry: true, tone: "warn" }
+      );
     } else {
-        issTrailEntity.polyline.positions = issTrailPositions.slice();
-        issTrailEntity.show = isTrailVisible;
+      setTelemetryStatus("degraded", "DEGRADED");
+      setTrackingFeedback(
+        state.hasValidPosition
+          ? "Position update failed. Showing the last successfully calculated position."
+          : "Unable to calculate ISS position right now. Retrying automatically.",
+        { showRetry: true, tone: "error" }
+      );
     }
+
+    return false;
+  }
+});
+
+async function refreshAfterRecovery() {
+  const tasks = [];
+  if (!state.hasLoadedMetadata) tasks.push(metadataTask.run());
+  if (!state.hasLoadedOrbitalData || Date.now() - state.lastOrbitalFetchMs >= ORBITAL_REFRESH_MS) {
+    tasks.push(orbitalDataTask.run());
+  }
+  tasks.push(positionTask.run());
+  await Promise.allSettled(tasks);
+  scheduleNextPositionPoll();
 }
 
-function updatePositionReadout(data) {
-    const altitude = parseNumber(data.altitude_km);
-    const latitude = parseNumber(data.latitude);
-    const longitude = parseNumber(data.longitude);
+// ==========================================
+// SCHEDULING (NON-OVERLAPPING, VISIBILITY-AWARE)
+// ==========================================
 
-    setText(ui.altitude, altitude === null ? null : altitude.toFixed(1));
-    setText(ui.latitude, formatDegrees(latitude, "N", "S"));
-    setText(ui.longitude, formatDegrees(longitude, "E", "W"));
-    setText(ui.calculationTime, formatEpoch(data.time_utc));
-    setText(ui.trackingMessage, "Position calculated from the latest available CelesTrak GP orbital elements.");
+function clearTimer(key) {
+  if (state.timers[key] !== null) {
+    clearTimeout(state.timers[key]);
+    state.timers[key] = null;
+  }
 }
 
-async function updateISSPosition() {
-    if (!viewer || isPositionRequestRunning) return;
-    isPositionRequestRunning = true;
+function isPageHidden() {
+  return typeof document !== "undefined" && document.hidden;
+}
 
-    try {
-        const data = await fetchJSON("/satellite/iss");
-        const latitude = parseNumber(data.latitude);
-        const longitude = parseNumber(data.longitude);
-        const altitudeKm = parseNumber(data.altitude_km);
+function scheduleNextPositionPoll() {
+  clearTimer("position");
+  if (state.isDestroyed || isPageHidden() || !state.isBackendOnline) {
+    return;
+  }
+  const backoff = computeBackoffDelay(
+    POSITION_REFRESH_MS,
+    state.consecutivePositionFailures,
+    60_000
+  );
+  const delay = Math.min(Math.max(backoff, state.positionRetryAfterMs), 120_000);
+  state.timers.position = setTimeout(async () => {
+    state.timers.position = null;
+    if (state.isDestroyed || isPageHidden() || !state.isBackendOnline) return;
 
-        if (latitude === null || longitude === null || altitudeKm === null) {
-            throw new Error("The ISS position response contains missing or invalid coordinates.");
-        }
+    await positionTask.run();
 
-        const position = Cesium.Cartesian3.fromDegrees(
-            longitude,
-            latitude,
-            altitudeKm * 1000
-        );
-
-        updateISSMarker(position, data.satellite);
-        updateISSTrail(position);
-        updatePositionReadout(data);
-        hideGlobeError();
-
-        console.info("VOYAGER: ISS position updated.", {
-            latitude,
-            longitude,
-            altitude_km: altitudeKm,
-            time_utc: data.time_utc
-        });
-    } catch (error) {
-        console.error("VOYAGER: ISS position update failed.", error.message);
-        setText(ui.trackingMessage, "Position update failed. Showing the last successfully calculated position, if available.");
-    } finally {
-        isPositionRequestRunning = false;
+    if (
+      state.isBackendOnline &&
+      (!state.hasLoadedOrbitalData ||
+        Date.now() - state.lastOrbitalFetchMs >= ORBITAL_REFRESH_MS)
+    ) {
+      await orbitalDataTask.run();
     }
+
+    if (state.isBackendOnline && !state.hasLoadedMetadata) {
+      await metadataTask.run();
+    }
+
+    scheduleNextPositionPoll();
+  }, delay);
+}
+
+function scheduleNextHealthPoll() {
+  clearTimer("health");
+  if (state.isDestroyed || isPageHidden()) {
+    return;
+  }
+  const delay = state.isBackendOnline
+    ? HEALTH_REFRESH_MS
+    : computeBackoffDelay(5000, state.consecutiveHealthFailures, 60_000);
+
+  state.timers.health = setTimeout(async () => {
+    state.timers.health = null;
+    if (state.isDestroyed || isPageHidden()) return;
+    const result = await healthTask.run();
+    if (result.recovered && !state.isDestroyed) {
+      await refreshAfterRecovery();
+    }
+    scheduleNextHealthPoll();
+  }, delay);
+}
+
+function handleVisibilityChange() {
+  if (state.isDestroyed) return;
+
+  if (isPageHidden()) {
+    clearTimer("position");
+    clearTimer("health");
+    if (hasActiveViewer()) {
+      state.viewer.useDefaultRenderLoop = false;
+    }
+    return;
+  }
+
+  updateUTCClock();
+  if (hasActiveViewer()) {
+    state.viewer.useDefaultRenderLoop = true;
+    syncSunLighting(true);
+    state.viewer.resize();
+    requestSceneRender();
+  }
+
+  void triggerImmediateSync();
+}
+
+async function triggerImmediateSync() {
+  if (state.isDestroyed) return;
+  clearTimer("position");
+  clearTimer("health");
+
+  if (!state.isBackendOnline) {
+    setBackendStatus("connecting", "CONNECTING");
+    setTelemetryStatus("connecting", "SYNCING");
+  }
+
+  state.positionRetryAfterMs = 0;
+  const { healthy } = await healthTask.run();
+  if (healthy && !state.isDestroyed) {
+    await refreshAfterRecovery();
+  }
+  scheduleNextHealthPoll();
 }
 
 // ==========================================
 // DASHBOARD CONTROLS
 // ==========================================
 
-function setTrackingButtonState(active) {
-    isTrackingISS = active;
-    if (!ui.trackButton) return;
-
-    ui.trackButton.setAttribute("aria-pressed", String(active));
-    setText(ui.trackButtonLabel, active ? "STOP TRACKING" : "TRACK ISS");
-    ui.trackButton.style.backgroundColor = active ? "rgba(138, 235, 255, 0.22)" : "";
-    ui.trackButton.style.borderColor = active ? "rgba(138, 235, 255, 0.8)" : "";
-}
-
 function toggleTracking() {
-    if (!viewer || !issEntity) {
-        setText(ui.trackingMessage, "Waiting for the first valid ISS position before tracking can start.");
-        return;
-    }
+  if (!hasActiveViewer() || !state.issEntity) {
+    setTrackingFeedback("Waiting for the first valid ISS position before tracking can start.", {
+      showRetry: !state.isBackendOnline,
+      tone: "muted"
+    });
+    return;
+  }
 
-    if (isTrackingISS) {
-        viewer.trackedEntity = undefined;
-        setTrackingButtonState(false);
-    } else {
-        viewer.trackedEntity = issEntity;
-        setTrackingButtonState(true);
-    }
+  if (state.isTrackingISS) {
+    state.viewer.trackedEntity = undefined;
+    setTrackingButtonState(false);
+  } else {
+    state.viewer.trackedEntity = state.issEntity;
+    setTrackingButtonState(true);
+  }
+  requestSceneRender();
 }
 
 function toggleTrail() {
-    isTrailVisible = !isTrailVisible;
-
-    if (issTrailEntity) {
-        issTrailEntity.show = isTrailVisible;
-    }
-
-    if (ui.trailButton) {
-        ui.trailButton.setAttribute("aria-pressed", String(isTrailVisible));
-        ui.trailButton.style.borderColor = isTrailVisible
-            ? "rgba(138, 235, 255, 0.45)"
-            : "rgba(38, 48, 66, 0.8)";
-        ui.trailButton.style.color = isTrailVisible ? "#8AEBFF" : "#9BA6B8";
-    }
+  setTrailButtonState(!state.isTrailVisible);
+  if (state.trailPolyline) {
+    state.trailPolyline.show = state.isTrailVisible && state.trailPositions.length >= 2;
+    requestSceneRender();
+  }
 }
 
 function resetGlobeView() {
-    if (!viewer) return;
-
-    viewer.trackedEntity = undefined;
-    setTrackingButtonState(false);
-
-    viewer.camera.flyTo({
-        destination: Cesium.Cartesian3.fromDegrees(0, 0, 20000000),
-        duration: 2
-    });
+  if (!hasActiveViewer()) return;
+  state.viewer.trackedEntity = undefined;
+  setTrackingButtonState(false);
+  state.viewer.camera.flyTo({
+    destination: INITIAL_CAMERA_DESTINATION,
+    duration: prefersReducedMotion() ? 0 : 2
+  });
+  requestSceneRender();
 }
 
-ui.trackButton?.addEventListener("click", toggleTracking);
-ui.trailButton?.addEventListener("click", toggleTrail);
-ui.resetButton?.addEventListener("click", resetGlobeView);
+// ==========================================
+// LIFECYCLE & CLEANUP
+// ==========================================
 
-// ==========================================
-// APPLICATION STARTUP
-// ==========================================
+function destroyVoyager() {
+  if (state.isDestroyed) return;
+  state.isDestroyed = true;
+
+  if (state.timers.clock !== null) {
+    clearInterval(state.timers.clock);
+    state.timers.clock = null;
+  }
+  clearTimer("position");
+  clearTimer("health");
+
+  if (state.resizeRafId !== null) {
+    cancelAnimationFrame(state.resizeRafId);
+    state.resizeRafId = null;
+  }
+  if (state.resizeObserver) {
+    state.resizeObserver.disconnect();
+    state.resizeObserver = null;
+  }
+
+  state.abortController.abort();
+
+  while (state.cleanups.length > 0) {
+    const cleanup = state.cleanups.pop();
+    try {
+      cleanup?.();
+    } catch {
+      // Ignore listener teardown errors during shutdown.
+    }
+  }
+
+  if (hasActiveViewer()) {
+    state.viewer.destroy();
+  }
+  state.viewer = null;
+  state.issEntity = null;
+  state.trailCollection = null;
+  state.trailPolyline = null;
+}
 
 async function startVoyager() {
-    setBackendStatus("connecting", "CONNECTING");
+  if (state.isStarted || state.isDestroyed) return;
+  state.isStarted = true;
 
-    await checkBackendHealth();
-    await Promise.allSettled([
-        loadMissionMetadata(),
-        loadOrbitalData(),
-        updateISSPosition()
-    ]);
+  setTrailButtonState(state.isTrailVisible);
+  setTrackingButtonState(false);
+  setBackendStatus("connecting", "CONNECTING");
+  setTelemetryStatus("connecting", "SYNCING");
 
-    // Refresh position separately from slower-changing metadata/orbital elements.
-    setInterval(updateISSPosition, POSITION_REFRESH_MS);
-    setInterval(checkBackendHealth, HEALTH_REFRESH_MS);
+  updateUTCClock();
+  state.timers.clock = setInterval(updateUTCClock, 1000);
 
+  try {
+    initializeCesium();
+    setGlobeControlsEnabled(true);
+  } catch (error) {
+    state.hasGlobeInitError = true;
+    setGlobeControlsEnabled(false);
+    console.error("VOYAGER: Cesium initialization failed.", error);
+    showGlobeError(
+      "The 3D globe could not be initialized. Check WebGL support or browser console details. Numeric telemetry will continue updating."
+    );
+  }
+
+  const bind = (target, event, handler) => {
+    if (!target) return;
+    target.addEventListener(event, handler);
+    state.cleanups.push(() => target.removeEventListener(event, handler));
+  };
+
+  bind(ui.trackButton, "click", toggleTracking);
+  bind(ui.trailButton, "click", toggleTrail);
+  bind(ui.resetButton, "click", resetGlobeView);
+  bind(ui.retryButton, "click", () => {
+    void triggerImmediateSync();
+  });
+  bind(document, "visibilitychange", handleVisibilityChange);
+  bind(window, "pagehide", destroyVoyager);
+
+  const { healthy } = await healthTask.run();
+  if (healthy && !state.isDestroyed) {
+    await Promise.allSettled([metadataTask.run(), orbitalDataTask.run(), positionTask.run()]);
+  }
+
+  if (!state.isDestroyed) {
+    scheduleNextPositionPoll();
+    scheduleNextHealthPoll();
     console.info("VOYAGER SAT TRACKER: dashboard initialized.");
+  }
 }
 
-startVoyager();
+if (import.meta.hot) {
+  import.meta.hot.dispose(destroyVoyager);
+}
+
+void startVoyager();

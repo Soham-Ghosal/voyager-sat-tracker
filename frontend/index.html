@@ -5,77 +5,15 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#05070B" />
   <meta name="description" content="VOYAGER SAT TRACKER — ISS orbital mission control." />
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   <title>VOYAGER SAT TRACKER — Orbital Mission Control</title>
-
-  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
-  <script>
-    globalThis.tailwind = globalThis.tailwind || {};
-    globalThis.tailwind.config = {
-      darkMode: "class",
-      theme: {
-        extend: {
-          colors: {
-            "dark-primary": "#8AEBFF",
-            "dark-secondary": "#A5AAF2",
-            "dark-background": "#05070B",
-            "dark-on-background": "#E8EEF7",
-            "dark-surface-container-lowest": "#05070B",
-            "dark-surface-container-low": "#0D111C",
-            "dark-surface-container": "#121726",
-            "dark-on-surface": "#E8EEF7",
-            "dark-on-surface-variant": "#9BA6B8",
-            "dark-outline-variant": "#263042",
-            "status-nominal": "#34D399"
-          },
-          borderRadius: {
-            "sm": "6px", "DEFAULT": "10px", "md": "12px",
-            "lg": "16px", "xl": "20px", "full": "9999px"
-          },
-          spacing: {
-            "gutter-xs": "4px", "gutter-sm": "8px", "gutter-md": "16px",
-            "gutter-lg": "24px", "gutter-xl": "32px",
-            "page-margin": "clamp(14px, 2.2vw, 30px)"
-          },
-          fontFamily: {
-            "display": ["Archivo", "sans-serif"],
-            "headline": ["Archivo", "sans-serif"],
-            "title": ["Archivo", "sans-serif"],
-            "body": ["Commissioner", "sans-serif"],
-            "label": ["Commissioner", "sans-serif"],
-            "mono": ["Spline Sans Mono", "monospace"]
-          },
-          fontSize: {
-            "headline-md": ["18px", { lineHeight: "24px", fontWeight: "600" }],
-            "title-md": ["14px", { lineHeight: "20px", letterSpacing: ".5px", fontWeight: "600" }],
-            "body-sm": ["12px", { lineHeight: "18px" }],
-            "label-sm": ["10px", { lineHeight: "14px", letterSpacing: "1px", fontWeight: "600" }],
-            "mono-lg": ["20px", { lineHeight: "26px", fontWeight: "600" }],
-            "mono-md": ["13px", { lineHeight: "18px", fontWeight: "500" }],
-            "mono-sm": ["11px", { lineHeight: "16px" }]
-          }
-        }
-      }
-    };
-  </script>
 
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700&family=Commissioner:wght@400;500;600&family=Spline+Sans+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
-  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet" />
-
-  <style>
-    [hidden] { display: none !important; }
-    .material-symbols-outlined { display:inline-block; line-height:1; font-size:1em; vertical-align:middle; }
-    #cesiumContainer, #cesiumContainer .cesium-widget, #cesiumContainer canvas { width:100%; height:100%; }
-    #cesiumContainer { position:absolute; inset:0; overflow:hidden; background:#05070B; }
-    #cesiumContainer .cesium-widget { position:absolute; inset:0; }
-    .cesium-viewer-bottom { display:none !important; }
-    .cesium-viewer-toolbar { top:12px !important; right:12px !important; }
-    .cesium-button { background:rgba(13,17,28,.88) !important; border:1px solid rgba(138,235,255,.22) !important; }
-  </style>
 </head>
 <body class="bg-dark-surface-container-lowest text-dark-on-surface font-body antialiased">
-  <div id="app" class="relative min-h-screen w-full overflow-x-hidden flex flex-col bg-dark-surface-container-lowest">
+  <div id="app" class="relative flex min-h-screen w-full flex-col bg-dark-surface-container-lowest">
     <!-- Subtle star field -->
     <div class="pointer-events-none absolute inset-0 overflow-hidden opacity-45" aria-hidden="true">
       <svg class="absolute inset-0 h-full w-full" xmlns="http://www.w3.org/2000/svg">
@@ -89,9 +27,9 @@
       </svg>
     </div>
 
-    <header class="relative z-20 w-full px-page-margin pt-4">
-      <div class="flex flex-wrap items-center justify-between gap-4 border-b border-dark-outline-variant/30 pb-3">
-        <div class="flex items-center gap-3">
+    <header class="relative z-20 w-full px-page-margin pt-3 sm:pt-4">
+      <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2.5 border-b border-dark-outline-variant/30 pb-3">
+        <div class="flex shrink-0 items-center gap-3">
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
             <circle cx="12" cy="12" r="4" stroke="#8AEBFF" stroke-width="1.4" />
             <ellipse cx="12" cy="12" rx="10" ry="3.8" transform="rotate(-26 12 12)" stroke="#A5AAF2" stroke-width="1.1" />
@@ -103,127 +41,147 @@
           </div>
         </div>
 
-        <div class="flex items-center gap-2 rounded-full border border-dark-outline-variant/40 bg-dark-surface-container-low/70 px-3 py-2" role="status" aria-live="polite">
-          <span id="backend-status-dot" class="h-1.5 w-1.5 rounded-full bg-amber-400" aria-hidden="true"></span>
-          <span id="backend-status-label" class="font-label text-[10px] font-semibold tracking-widest text-dark-on-surface-variant">CONNECTING</span>
-        </div>
+        <div class="order-3 flex w-full items-center justify-between gap-3 sm:order-2 sm:contents">
+          <div class="inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-full border border-dark-outline-variant/40 bg-dark-surface-container-low/70 px-3 py-1.5 sm:order-2 sm:py-2" role="status" aria-live="polite">
+            <span id="backend-status-dot" class="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-400" aria-hidden="true"></span>
+            <span id="backend-status-label" class="font-label text-[10px] font-semibold tracking-widest text-dark-on-surface-variant">CONNECTING</span>
+          </div>
 
-        <div class="flex items-center gap-3">
-          <span class="font-label text-[10px] tracking-widest text-dark-on-surface-variant">UTC</span>
-          <time id="utc-clock" class="font-mono text-mono-md tabular-nums tracking-wide">--:--:--</time>
+          <div class="flex shrink-0 items-center gap-2.5 whitespace-nowrap sm:order-3 sm:gap-3">
+            <span class="font-label text-[10px] tracking-widest text-dark-on-surface-variant">UTC</span>
+            <time id="utc-clock" class="font-mono text-mono-md tabular-nums tracking-wide">--:--:--</time>
+          </div>
         </div>
       </div>
     </header>
 
-    <main class="relative z-10 mx-auto grid w-full max-w-[1600px] flex-1 grid-cols-1 items-stretch gap-4 px-page-margin py-4 lg:grid-cols-[250px_minmax(0,1fr)_270px] xl:grid-cols-[275px_minmax(0,1fr)_290px]">
-      <!-- LEFT: mission information -->
-      <aside class="flex flex-col justify-center">
-        <article class="relative flex w-full flex-col gap-5 rounded-md border border-dark-outline-variant/45 bg-dark-surface-container-low p-5">
+    <main class="relative z-10 mx-auto grid w-full max-w-[1600px] flex-1 grid-cols-1 items-stretch gap-4 px-page-margin py-3.5 sm:py-4 md:grid-cols-2 lg:grid-cols-[255px_minmax(0,1fr)_275px] xl:grid-cols-[275px_minmax(0,1fr)_295px]">
+      <!-- LEFT (desktop) / BOTTOM (mobile): mission information -->
+      <aside class="order-3 flex min-w-0 flex-col justify-start lg:order-1 lg:justify-center">
+        <article class="relative flex h-full w-full flex-col gap-5 rounded-md border border-dark-outline-variant/45 bg-dark-surface-container-low p-4 sm:p-5 lg:h-auto">
           <span class="pointer-events-none absolute left-0 top-0 h-3 w-3 rounded-tl-md border-l border-t border-dark-primary/50" aria-hidden="true"></span>
           <span class="pointer-events-none absolute bottom-0 right-0 h-3 w-3 rounded-br-md border-b border-r border-dark-primary/50" aria-hidden="true"></span>
 
           <header class="flex items-start justify-between gap-3 border-b border-dark-outline-variant/50 pb-4">
-            <div>
+            <div class="min-w-0">
               <span class="font-label text-label-sm uppercase tracking-widest text-dark-on-surface-variant">Spacecraft</span>
-              <h1 class="mt-1 font-headline text-headline-md tracking-tight">ISS ZARYA</h1>
-              <p class="mt-1 text-body-sm text-dark-on-surface-variant">International Space Station</p>
+              <h1 id="spacecraft-title" class="mt-1 font-headline text-headline-md tracking-tight">ISS ZARYA</h1>
+              <p id="spacecraft-subtitle" class="mt-1 text-body-sm text-dark-on-surface-variant">International Space Station</p>
             </div>
-            <span id="mission-status-label" class="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-emerald-400/25 bg-emerald-400/10 px-2 py-1 font-label text-label-sm uppercase tracking-wider text-emerald-300">
-              <span class="h-1.5 w-1.5 rounded-full bg-emerald-300" aria-hidden="true"></span> ACTIVE
+            <span id="mission-status-label" class="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-emerald-400/25 bg-emerald-400/10 px-2 py-1 font-label text-label-sm uppercase tracking-wider text-emerald-300">
+              <span id="mission-status-dot" class="h-1.5 w-1.5 rounded-full bg-emerald-300" aria-hidden="true"></span>
+              <span id="mission-status-text">ACTIVE</span>
             </span>
           </header>
 
           <section class="flex flex-col gap-3 border-b border-dark-outline-variant/50 pb-4" aria-label="Mission profile">
             <div class="flex items-baseline justify-between gap-3">
-              <span class="text-body-sm text-dark-on-surface-variant">NORAD ID</span>
+              <span class="shrink-0 text-body-sm text-dark-on-surface-variant">NORAD ID</span>
               <strong id="norad-id" class="font-mono text-mono-md tabular-nums">25544</strong>
             </div>
             <div class="flex items-baseline justify-between gap-3">
-              <span class="text-body-sm text-dark-on-surface-variant">Orbit type</span>
-              <strong id="orbit-class" class="text-right text-body-sm">Low Earth Orbit</strong>
+              <span class="shrink-0 text-body-sm text-dark-on-surface-variant">Orbit type</span>
+              <strong id="orbit-class" class="min-w-0 break-words text-right text-body-sm">Low Earth Orbit</strong>
             </div>
             <div class="flex items-baseline justify-between gap-3">
-              <span class="text-body-sm text-dark-on-surface-variant">Operator</span>
-              <strong id="operator-name" class="text-right text-body-sm">NASA / Roscosmos</strong>
+              <span class="shrink-0 text-body-sm text-dark-on-surface-variant">Operator</span>
+              <strong id="operator-name" class="min-w-0 break-words text-right text-body-sm">NASA / Roscosmos</strong>
             </div>
             <div class="flex items-baseline justify-between gap-3">
-              <span class="text-body-sm text-dark-on-surface-variant">Launch date</span>
-              <strong id="launch-date" class="font-mono text-mono-sm">20 NOV 1998</strong>
+              <span class="shrink-0 text-body-sm text-dark-on-surface-variant">Launch date</span>
+              <strong id="launch-date" class="whitespace-nowrap font-mono text-mono-sm">20 NOV 1998</strong>
             </div>
             <div class="flex items-baseline justify-between gap-3">
-              <span class="text-body-sm text-dark-on-surface-variant">Object ID</span>
-              <strong id="object-id" class="font-mono text-mono-sm">1998-067A</strong>
+              <span class="shrink-0 text-body-sm text-dark-on-surface-variant">Object ID</span>
+              <strong id="object-id" class="whitespace-nowrap font-mono text-mono-sm">1998-067A</strong>
             </div>
           </section>
 
           <section class="flex flex-col gap-3" aria-label="Tracking systems">
             <span class="font-label text-label-sm uppercase tracking-widest text-dark-on-surface-variant">Tracking systems</span>
             <div class="flex items-baseline justify-between gap-3">
-              <span class="text-body-sm text-dark-on-surface-variant">Propagation</span>
+              <span class="shrink-0 text-body-sm text-dark-on-surface-variant">Propagation</span>
               <strong class="font-mono text-mono-sm text-dark-primary">SGP4</strong>
             </div>
             <div class="flex items-baseline justify-between gap-3">
-              <span class="text-body-sm text-dark-on-surface-variant">Coordinates</span>
+              <span class="shrink-0 text-body-sm text-dark-on-surface-variant">Coordinates</span>
               <strong class="font-mono text-mono-sm text-dark-primary">ITRS</strong>
             </div>
             <div class="flex items-baseline justify-between gap-3">
-              <span class="text-body-sm text-dark-on-surface-variant">Data source</span>
+              <span class="shrink-0 text-body-sm text-dark-on-surface-variant">Data source</span>
               <strong class="font-mono text-mono-sm text-dark-primary">CELESTRAK GP</strong>
             </div>
           </section>
         </article>
       </aside>
 
-      <!-- CENTRE: actual Cesium globe -->
-      <section class="flex min-w-0 flex-col justify-center" aria-label="3D Earth visualization">
-        <div class="mb-3 flex items-center justify-between gap-3 px-1">
-          <div>
+      <!-- CENTRE (desktop) / TOP (mobile & tablet): Cesium 3D globe -->
+      <section class="order-1 flex min-w-0 flex-col justify-center md:col-span-2 lg:order-2 lg:col-span-1" aria-label="3D Earth visualization">
+        <div class="mb-3 flex flex-wrap items-center justify-between gap-3 px-1">
+          <div class="min-w-0">
             <span class="font-label text-label-sm uppercase tracking-widest text-dark-on-surface-variant">Live orbital visualization</span>
             <h2 class="mt-1 font-headline text-lg font-semibold tracking-tight">Earth observation</h2>
           </div>
-          <span class="inline-flex items-center gap-2 rounded-full border border-dark-outline-variant/40 bg-dark-surface-container-low/70 px-3 py-2 font-mono text-[10px] tracking-wider text-dark-primary">
-            <span class="h-1.5 w-1.5 rounded-full bg-dark-primary"></span> 3D / EARTH
+          <span class="inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-full border border-dark-outline-variant/40 bg-dark-surface-container-low/70 px-3 py-1.5 font-mono text-[10px] tracking-wider text-dark-primary sm:py-2">
+            <span class="h-1.5 w-1.5 rounded-full bg-dark-primary" aria-hidden="true"></span> 3D / EARTH
           </span>
         </div>
 
-        <div class="relative h-[min(68vh,680px)] min-h-[430px] overflow-hidden rounded-lg border border-dark-outline-variant/40 bg-[#03050B] shadow-[0_0_50px_rgba(40,80,130,.08)]">
+        <div class="globe-frame relative h-[52vh] min-h-[320px] max-h-[480px] w-full overflow-hidden rounded-lg border border-dark-outline-variant/40 bg-[#03050B] shadow-[0_0_50px_rgba(40,80,130,.08)] sm:h-[58vh] sm:min-h-[400px] sm:max-h-[580px] lg:h-[min(68vh,680px)] lg:min-h-[430px] lg:max-h-[680px]">
           <div id="cesiumContainer" aria-label="Interactive 3D Earth globe"></div>
-          <div class="pointer-events-none absolute bottom-3 left-4 right-4 z-10 flex justify-between gap-3 text-[9px] tracking-widest text-slate-400">
-            <span>EARTH REFERENCE <strong class="ml-1 font-mono text-slate-200">WGS84</strong></span>
-            <span>POSITION MODEL <strong class="ml-1 font-mono text-slate-200">SGP4</strong></span>
+          <div class="pointer-events-none absolute inset-x-3 bottom-2.5 z-10 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[9px] tracking-widest text-slate-300/85 sm:inset-x-4 sm:bottom-3">
+            <span class="whitespace-nowrap">EARTH REFERENCE <strong class="ml-1 font-mono text-slate-100">WGS84</strong></span>
+            <span class="whitespace-nowrap">POSITION MODEL <strong class="ml-1 font-mono text-slate-100">SGP4</strong></span>
           </div>
-          <div id="globe-error" class="absolute inset-x-4 top-4 z-20 rounded border border-red-400/30 bg-red-950/80 p-3 text-sm text-red-100" hidden>
-            The 3D globe could not be initialized. Check the browser console for details.
+          <div id="globe-notice" class="absolute inset-x-3 top-3 z-20 rounded-control border border-amber-400/35 bg-amber-950/85 px-3 py-2 text-xs text-amber-100 backdrop-blur-xs sm:inset-x-4 sm:top-4" role="status" aria-live="polite" hidden></div>
+          <div id="globe-error" class="absolute inset-x-3 top-3 z-20 rounded-control border border-red-400/35 bg-red-950/85 p-3 text-xs text-red-100 backdrop-blur-xs sm:inset-x-4 sm:top-4 sm:text-sm" role="alert" hidden>
+            The 3D globe could not be initialized. Numeric telemetry remains available below.
           </div>
         </div>
 
         <div class="mt-3 flex flex-wrap items-center justify-center gap-2">
-          <button id="btn-track-iss" type="button" aria-pressed="false" class="inline-flex items-center justify-center gap-2 rounded border border-dark-primary/40 bg-dark-primary/10 px-4 py-2.5 font-label text-[10px] font-semibold tracking-widest text-dark-primary transition hover:bg-dark-primary/20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-dark-primary">
-            <span class="material-symbols-outlined text-base" aria-hidden="true">my_location</span>
+          <button id="btn-track-iss" type="button" aria-pressed="false" data-active="false" class="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-control border border-dark-primary/40 bg-dark-primary/10 px-4 py-2.5 font-label text-[10px] font-semibold tracking-widest text-dark-primary transition hover:bg-dark-primary/20 focus-visible:outline-2 focus-visible:outline-dark-primary">
+            <svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="3" />
+              <circle cx="12" cy="12" r="7.5" />
+              <path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22" />
+            </svg>
             <span id="track-button-label">TRACK ISS</span>
           </button>
-          <button id="btn-orbit-trail" type="button" aria-pressed="true" class="inline-flex items-center justify-center gap-2 rounded border border-dark-outline-variant/50 bg-dark-surface-container-low px-4 py-2.5 font-label text-[10px] font-semibold tracking-widest text-dark-on-surface-variant transition hover:border-dark-primary/40 hover:text-dark-on-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-dark-primary">
-            <span class="material-symbols-outlined text-base" aria-hidden="true">timeline</span> MOVEMENT TRAIL
+          <button id="btn-orbit-trail" type="button" aria-pressed="true" data-active="true" class="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-control border border-dark-outline-variant/50 bg-dark-surface-container-low px-4 py-2.5 font-label text-[10px] font-semibold tracking-widest text-dark-on-surface-variant transition hover:border-dark-primary/40 hover:text-dark-on-surface focus-visible:outline-2 focus-visible:outline-dark-primary">
+            <svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M3 17l5-5 4 4 9-9" />
+              <circle cx="3" cy="17" r="1.5" fill="currentColor" stroke="none" />
+              <circle cx="8" cy="12" r="1.5" fill="currentColor" stroke="none" />
+              <circle cx="12" cy="16" r="1.5" fill="currentColor" stroke="none" />
+              <circle cx="21" cy="7" r="1.5" fill="currentColor" stroke="none" />
+            </svg>
+            <span>MOVEMENT TRAIL</span>
           </button>
-          <button id="btn-reset-view" type="button" aria-label="Reset globe view" title="Reset globe view" class="inline-flex h-10 w-10 items-center justify-center rounded border border-dark-outline-variant/50 bg-dark-surface-container-low text-dark-on-surface-variant transition hover:border-dark-primary/40 hover:text-dark-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-dark-primary">
-            <span class="material-symbols-outlined text-lg" aria-hidden="true">public</span>
+          <button id="btn-reset-view" type="button" aria-label="Reset globe view" title="Reset globe view" class="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-control border border-dark-outline-variant/50 bg-dark-surface-container-low text-dark-on-surface-variant transition hover:border-dark-primary/40 hover:text-dark-primary focus-visible:outline-2 focus-visible:outline-dark-primary">
+            <svg class="h-[18px] w-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="9" />
+              <ellipse cx="12" cy="12" rx="4" ry="9" />
+              <path d="M3.5 9h17M3.5 15h17" />
+            </svg>
           </button>
         </div>
       </section>
 
-      <!-- RIGHT: live telemetry -->
-      <aside class="flex flex-col justify-center">
-        <article class="relative flex w-full flex-col gap-5 rounded-md border border-dark-outline-variant/45 bg-dark-surface-container-low p-5">
+      <!-- RIGHT (desktop) / SECOND (mobile): live telemetry -->
+      <aside class="order-2 flex min-w-0 flex-col justify-start lg:order-3 lg:justify-center">
+        <article class="relative flex h-full w-full flex-col gap-5 rounded-md border border-dark-outline-variant/45 bg-dark-surface-container-low p-4 sm:p-5 lg:h-auto">
           <span class="pointer-events-none absolute right-0 top-0 h-3 w-3 rounded-tr-md border-r border-t border-dark-primary/50" aria-hidden="true"></span>
           <span class="pointer-events-none absolute bottom-0 left-0 h-3 w-3 rounded-bl-md border-b border-l border-dark-primary/50" aria-hidden="true"></span>
 
           <header class="flex items-center justify-between gap-3 border-b border-dark-outline-variant/50 pb-4">
-            <div>
+            <div class="min-w-0">
               <span class="font-label text-label-sm uppercase tracking-widest text-dark-on-surface-variant">Satellite telemetry</span>
               <h2 class="mt-1 font-headline text-headline-md">Live telemetry</h2>
             </div>
-            <span class="inline-flex items-center gap-1.5 font-label text-label-sm tracking-widest text-emerald-300">
-              <span class="h-1.5 w-1.5 rounded-full bg-emerald-300"></span> LIVE
+            <span class="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap font-label text-label-sm tracking-widest text-amber-300" role="status" aria-live="polite">
+              <span id="telemetry-status-dot" class="h-1.5 w-1.5 rounded-full bg-amber-400" aria-hidden="true"></span>
+              <span id="telemetry-status-label">SYNCING</span>
             </span>
           </header>
 
@@ -237,35 +195,35 @@
 
           <section class="flex flex-col gap-3 border-b border-dark-outline-variant/50 pb-4" aria-label="Geographic coordinates">
             <div class="flex items-baseline justify-between gap-3">
-              <span class="text-body-sm text-dark-on-surface-variant">Latitude</span>
-              <strong id="latitude-value" class="font-mono text-mono-md tabular-nums text-dark-primary">---</strong>
+              <span class="shrink-0 text-body-sm text-dark-on-surface-variant">Latitude</span>
+              <strong id="latitude-value" class="whitespace-nowrap font-mono text-mono-md tabular-nums text-dark-primary">---</strong>
             </div>
             <div class="flex items-baseline justify-between gap-3">
-              <span class="text-body-sm text-dark-on-surface-variant">Longitude</span>
-              <strong id="longitude-value" class="font-mono text-mono-md tabular-nums text-dark-primary">---</strong>
+              <span class="shrink-0 text-body-sm text-dark-on-surface-variant">Longitude</span>
+              <strong id="longitude-value" class="whitespace-nowrap font-mono text-mono-md tabular-nums text-dark-primary">---</strong>
             </div>
           </section>
 
           <section class="flex flex-col gap-3 border-b border-dark-outline-variant/50 pb-4" aria-label="Orbital elements">
             <span class="font-label text-label-sm uppercase tracking-widest text-dark-on-surface-variant">Orbital elements</span>
             <div class="flex items-baseline justify-between gap-3">
-              <span class="text-body-sm text-dark-on-surface-variant">Inclination</span>
+              <span class="shrink-0 text-body-sm text-dark-on-surface-variant">Inclination</span>
               <strong id="inclination-value" class="font-mono text-mono-sm tabular-nums">---</strong>
             </div>
             <div class="flex items-baseline justify-between gap-3">
-              <span class="text-body-sm text-dark-on-surface-variant">Period</span>
+              <span class="shrink-0 text-body-sm text-dark-on-surface-variant">Period</span>
               <strong id="period-value" class="font-mono text-mono-sm tabular-nums">---</strong>
             </div>
             <div class="flex items-baseline justify-between gap-3">
-              <span class="text-body-sm text-dark-on-surface-variant">Eccentricity</span>
+              <span class="shrink-0 text-body-sm text-dark-on-surface-variant">Eccentricity</span>
               <strong id="eccentricity-value" class="font-mono text-mono-sm tabular-nums">---</strong>
             </div>
             <div class="flex items-baseline justify-between gap-3">
-              <span class="text-body-sm text-dark-on-surface-variant">RAAN</span>
+              <span class="shrink-0 text-body-sm text-dark-on-surface-variant">RAAN</span>
               <strong id="raan-value" class="font-mono text-mono-sm tabular-nums">---</strong>
             </div>
             <div class="flex items-baseline justify-between gap-3">
-              <span class="text-body-sm text-dark-on-surface-variant">Mean anomaly</span>
+              <span class="shrink-0 text-body-sm text-dark-on-surface-variant">Mean anomaly</span>
               <strong id="mean-anomaly-value" class="font-mono text-mono-sm tabular-nums">---</strong>
             </div>
           </section>
@@ -274,16 +232,28 @@
             <span class="font-label text-label-sm uppercase tracking-widest text-dark-on-surface-variant">Latest calculation</span>
             <time id="calc-timestamp" class="font-mono text-mono-sm tabular-nums text-dark-on-surface">Awaiting position data...</time>
           </section>
-          <p id="tracking-message" class="text-[10px] leading-relaxed text-dark-on-surface-variant">Position is calculated from the latest available orbital elements.</p>
+
+          <div class="flex flex-col gap-2">
+            <p id="tracking-message" class="text-[11px] leading-relaxed text-dark-on-surface-variant" role="status" aria-live="polite">
+              Connecting to tracking API for the latest orbital elements.
+            </p>
+            <button id="btn-retry-connection" type="button" class="self-start rounded-sm border border-dark-primary/40 bg-dark-primary/10 px-2.5 py-1 font-label text-[10px] font-semibold tracking-widest text-dark-primary transition hover:bg-dark-primary/20" hidden>
+              RETRY NOW
+            </button>
+          </div>
         </article>
       </aside>
     </main>
 
-    <footer class="relative z-20 w-full px-page-margin pb-4">
-      <div class="flex flex-wrap items-center justify-between gap-3 border-t border-dark-outline-variant/30 pt-3 text-dark-on-surface-variant">
-        <span class="text-body-sm">Source: CelesTrak GP data</span>
-        <span class="text-body-sm">Propagation: SGP4 · Coordinates: ITRS</span>
-        <span class="text-body-sm">Epoch: <strong id="tle-epoch" class="ml-1 font-mono text-mono-sm text-dark-on-surface">---</strong></span>
+    <footer class="relative z-20 w-full px-page-margin pb-3 sm:pb-4">
+      <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 border-t border-dark-outline-variant/30 pt-3 text-body-sm text-dark-on-surface-variant">
+        <span>
+          Source: CelesTrak GP · Map:
+          <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer" class="underline decoration-dark-outline-variant underline-offset-2 transition hover:text-dark-on-surface">© OpenStreetMap contributors</a>
+          · 3D: CesiumJS
+        </span>
+        <span>Propagation: SGP4 · Coordinates: ITRS</span>
+        <span class="whitespace-nowrap">Epoch: <strong id="tle-epoch" class="ml-1 font-mono text-mono-sm text-dark-on-surface">---</strong></span>
       </div>
     </footer>
   </div>

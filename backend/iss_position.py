@@ -1,53 +1,70 @@
-import requests
+"""CLI helper to propagate and print the current ISS TEME position and velocity."""
+
 from datetime import datetime, timezone
+from pathlib import Path
+import sys
 
-from sgp4.api import Satrec, jday
 from sgp4 import omm
+from sgp4.api import SGP4_ERRORS, Satrec, jday
 
-# Step 1 : Retrieve ISS Orbital elements
-url = "https://celestrak.org/NORAD/elements/gp.php?CATNR=25544&FORMAT=JSON"
+if __package__ in (None, ""):
+    _repo_root = str(Path(__file__).resolve().parent.parent)
+    if _repo_root not in sys.path:
+        sys.path.insert(0, _repo_root)
+
+from backend.iss_data import OrbitalDataError, get_cached_iss_data
 
 
-response = requests.get(url, timeout=20)
-response.raise_for_status()
+def calculate_teme_position() -> tuple[str, datetime, int, tuple[float, ...], tuple[float, ...]]:
+    """Fetch cached ISS GP data and return TEME position and velocity from SGP4."""
+    iss_data = get_cached_iss_data()
 
-iss_data = response.json()[0]
+    satellite = Satrec()
+    omm.initialize(satellite, iss_data)
 
-# Step 2 : Initialize the SGP$ Satellite model
-satellite = Satrec()
-omm.initialize(satellite, iss_data)
+    now = datetime.now(timezone.utc)
+    jd, fr = jday(
+        now.year,
+        now.month,
+        now.day,
+        now.hour,
+        now.minute,
+        now.second + now.microsecond / 1_000_000,
+    )
 
-# Step 3 : Get the Current UTC time
-now = datetime.now(timezone.utc)
+    error, position, velocity = satellite.sgp4(jd, fr)
+    return str(iss_data["OBJECT_NAME"]), now, error, position, velocity
 
-# Step 4 : Convert date and time into Julian date
-jd, fr = jday(
-    now.year,
-    now.month,
-    now.day,
-    now.hour,
-    now.minute,
-    now.second + now.microsecond / 1_000_000
-)
 
-# Step 5 : Calculate ISS position using SGP4
-error, position, velocity = satellite.sgp4(jd, fr)
-print("Satellite : ", iss_data["OBJECT_NAME"])
-print("Calculation Time : ", now.isoformat())
+def main() -> int:
+    try:
+        satellite_name, now, error, position, velocity = calculate_teme_position()
+    except OrbitalDataError as exc:
+        print(f"Error retrieving ISS orbital data: {exc}", file=sys.stderr)
+        return 1
 
-if error == 0 :
-    x, y, z = position 
+    print("Satellite :", satellite_name)
+    print("Calculation Time :", now.isoformat())
 
-    print("\nPosition in TEME Coordinates : ")
-    print(f"X : {x:.3f} km")
-    print(f"Y : {y:.3f} km")
-    print(f"Z : {z:.3f} km")
+    if error == 0:
+        x, y, z = position
+        print("\nPosition in TEME Coordinates :")
+        print(f"X : {x:.3f} km")
+        print(f"Y : {y:.3f} km")
+        print(f"Z : {z:.3f} km")
 
-    print("\nVelocity : ")
-    print(f"X : {velocity[0]:.5f} km/s")
-    print(f"Y : {velocity[1]:.5f} km/s")
-    print(f"Z : {velocity[2]:.5f} km/s")
+        print("\nVelocity (TEME) :")
+        print(f"X : {velocity[0]:.5f} km/s")
+        print(f"Y : {velocity[1]:.5f} km/s")
+        print(f"Z : {velocity[2]:.5f} km/s")
 
-    print("\nStatus : Position Calculation Successfully !")
-else :
-    print("SGP4 Calculation Error : ", error)       
+        print("\nStatus : Position calculated successfully.")
+        return 0
+
+    reason = SGP4_ERRORS.get(error, "Unknown SGP4 error")
+    print(f"SGP4 Calculation Error ({error}): {reason}", file=sys.stderr)
+    return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
