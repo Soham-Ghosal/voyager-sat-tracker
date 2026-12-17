@@ -40,18 +40,18 @@ export function loadConfig(
 }
 
 export const CATEGORY_STYLES = Object.freeze({
-  space_station: { label: "Stations", shortLabel: "Station", color: "#8AEBFF" },
-  space_telescope: { label: "Telescopes", shortLabel: "Telescope", color: "#A78BFA" },
-  weather: { label: "Weather", shortLabel: "Weather", color: "#38BDF8" },
-  earth_observation: { label: "Earth Obs", shortLabel: "Earth Obs", color: "#34D399" },
-  communications: { label: "Comms", shortLabel: "Comms", color: "#818CF8" },
-  navigation: { label: "Nav", shortLabel: "Navigation", color: "#FBBF24" }
+  space_station: { label: "Stations", shortLabel: "Station", color: "#6CE5FF" },
+  space_telescope: { label: "Telescopes", shortLabel: "Telescope", color: "#9E8CFC" },
+  weather: { label: "Weather", shortLabel: "Weather", color: "#58B8FF" },
+  earth_observation: { label: "Earth Obs", shortLabel: "Earth Obs", color: "#2EE59D" },
+  communications: { label: "Comms", shortLabel: "Comms", color: "#6E85FF" },
+  navigation: { label: "Nav", shortLabel: "Navigation", color: "#F5B74F" }
 });
 
 export const DEFAULT_CATEGORY_STYLE = Object.freeze({
   label: "Other",
   shortLabel: "Satellite",
-  color: "#94A3B8"
+  color: "#94A3C7"
 });
 
 export function getCategoryStyle(categoryId) {

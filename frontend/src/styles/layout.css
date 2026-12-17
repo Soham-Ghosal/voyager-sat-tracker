@@ -1,0 +1,126 @@
+/* Flight-deck shell layout: mobile-first flow, full-bleed architectural rails on desktop */
+
+.vgr-shell {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  min-height: 100vh;
+  min-height: 100dvh;
+  overflow-x: clip;
+  background:
+    radial-gradient(ellipse 75% 50% at 12% 8%, rgba(110, 133, 255, 0.09), transparent 62%),
+    radial-gradient(ellipse 65% 48% at 88% 92%, rgba(158, 140, 252, 0.07), transparent 60%),
+    var(--vgr-void);
+}
+
+.vgr-topbar {
+  position: sticky;
+  top: 0;
+  z-index: var(--vgr-z-bar);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: var(--vgr-topbar-h);
+  padding: 6px 14px;
+  border-bottom: 1px solid var(--vgr-line-subtle);
+  background: var(--vgr-bar-bg);
+  backdrop-filter: blur(var(--vgr-blur)) saturate(140%);
+  -webkit-backdrop-filter: blur(var(--vgr-blur)) saturate(140%);
+}
+
+.vgr-dock-wrap {
+  position: relative;
+  z-index: var(--vgr-z-dock);
+  display: flex;
+  justify-content: center;
+  padding: 10px 12px;
+  background: rgba(3, 6, 14, 0.72);
+  border-bottom: 1px solid var(--vgr-line-subtle);
+}
+
+.vgr-mobile-tabs {
+  display: flex;
+  gap: 4px;
+  padding: 8px 12px 0;
+}
+
+.vgr-workspace {
+  position: relative;
+  z-index: var(--vgr-z-rails);
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 12px;
+  padding: 10px 12px 14px;
+}
+
+.vgr-rail {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border: 1px solid var(--vgr-line);
+  border-radius: var(--vgr-r-md);
+  background: linear-gradient(180deg, var(--vgr-rail-bg-top) 0%, var(--vgr-rail-bg) 100%);
+  backdrop-filter: blur(var(--vgr-blur)) saturate(135%);
+  -webkit-backdrop-filter: blur(var(--vgr-blur)) saturate(135%);
+  overflow: hidden;
+}
+
+.vgr-rail__body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  flex-direction: column;
+}
+
+.vgr-section {
+  padding: 14px 16px;
+}
+
+.vgr-section + .vgr-section {
+  border-top: 1px solid var(--vgr-line-subtle);
+}
+
+.vgr-footer {
+  position: relative;
+  z-index: var(--vgr-z-bar);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 16px;
+  min-height: var(--vgr-footer-h);
+  padding: 6px 14px;
+  border-top: 1px solid var(--vgr-line-subtle);
+  background: var(--vgr-bar-bg);
+  backdrop-filter: blur(var(--vgr-blur));
+  -webkit-backdrop-filter: blur(var(--vgr-blur));
+  font-size: 10.5px;
+  color: var(--vgr-ink-3);
+}
+
+/* Settings popover */
+.vgr-popover {
+  position: fixed;
+  top: calc(var(--vgr-topbar-h) + 8px);
+  right: 12px;
+  z-index: var(--vgr-z-popover);
+  width: min(304px, calc(100vw - 24px));
+  max-height: calc(100dvh - var(--vgr-topbar-h) - 24px);
+  border: 1px solid var(--vgr-line);
+  border-radius: var(--vgr-r-md);
+  background: var(--vgr-popover-bg);
+  box-shadow: var(--vgr-shadow-popover);
+  backdrop-filter: blur(22px) saturate(145%);
+  -webkit-backdrop-filter: blur(22px) saturate(145%);
+  overflow: hidden;
+}
+
+/* Fullscreen mode polish */
+.vgr-shell:fullscreen,
+.vgr-shell:-webkit-full-screen {
+  width: 100vw;
+  height: 100vh;
+}

@@ -1,5 +1,7 @@
 // Resilient HTTP client with timeouts, abort handling, single-flight deduplication,
-// and typed accessors for the VOYAGER SAT TRACKER v2.0 FastAPI backend.
+// and accessors for both the multi-satellite and legacy ISS FastAPI endpoints.
+
+import { normalizeLegacyMetadata } from "./telemetry.js";
 
 export class ApiError extends Error {
   constructor(
@@ -197,6 +199,43 @@ export function createVoyagerApi({
     },
     getTrail(noradId, { limit = 120 } = {}, signal) {
       return get(`/satellites/${encodeURIComponent(noradId)}/trail?limit=${encodeURIComponent(limit)}`, signal);
+    },
+    getLegacyIssPosition(signal) {
+      return get("/satellite/iss", signal);
+    },
+    getLegacyIssMetadata(signal) {
+      return get("/satellite/iss/metadata", signal);
+    },
+    getLegacyIssOrbitalData(signal) {
+      return get("/satellite/iss/orbital-data", signal);
+    },
+    async loadCatalogOrFallback(signal) {
+      try {
+        const data = await get("/satellites?limit=100", signal);
+        return {
+          mode: "multi",
+          satellites: Array.isArray(data?.satellites) ? data.satellites : [],
+          categories: Array.isArray(data?.categories) ? data.categories : []
+        };
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 404) {
+          const meta = await get("/satellite/iss/metadata", signal);
+          const issRecord = normalizeLegacyMetadata(meta);
+          return {
+            mode: "legacy-iss",
+            satellites: [issRecord],
+            categories: [
+              {
+                id: "space_station",
+                label: "Space Stations",
+                description: "Crewed orbital stations",
+                count: 1
+              }
+            ]
+          };
+        }
+        throw error;
+      }
     }
   };
 }

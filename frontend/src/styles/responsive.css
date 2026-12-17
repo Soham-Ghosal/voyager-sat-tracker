@@ -1,0 +1,206 @@
+/* Responsive breakpoints & reduced-motion support */
+
+/* Mobile (< 768px): 3-tab panel switcher */
+@media (max-width: 767px) {
+  .vgr-workspace[data-mobile-tab="telemetry"] #rail-left,
+  .vgr-workspace[data-mobile-tab="mission"] #rail-right,
+  .vgr-workspace[data-mobile-tab="directory"] #rail-right,
+  .vgr-workspace[data-mobile-tab="mission"] #section-directory,
+  .vgr-workspace[data-mobile-tab="directory"] #section-mission {
+    display: none;
+  }
+
+  .vgr-workspace[data-mobile-tab="directory"] .vgr-sat-list {
+    max-height: 360px;
+  }
+}
+
+/* Small phones >= 480px: show dock button text labels & brand subtitle */
+@media (min-width: 480px) {
+  .vgr-dock__label {
+    display: inline;
+  }
+
+  .vgr-hide-sm {
+    display: inline;
+  }
+}
+
+@media (min-width: 640px) {
+  .vgr-brand__rule,
+  .vgr-brand__sub {
+    display: inline-block;
+  }
+
+  .vgr-clock__date {
+    display: inline;
+  }
+}
+
+/* Tablet (768px – 1023px): larger Earth hero + 2-column inspector grid */
+@media (min-width: 768px) {
+  .vgr-stage {
+    height: 54vh;
+    height: 54dvh;
+    min-height: 360px;
+    max-height: 540px;
+  }
+
+  .vgr-mobile-tabs {
+    display: none;
+  }
+
+  .vgr-workspace {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+    gap: 14px;
+    padding: 14px 16px 18px;
+  }
+
+  .vgr-target-pill {
+    display: inline-flex;
+  }
+}
+
+/* Desktop (>= 1024px): full-bleed viewport-locked flight deck with flush hairline rails */
+@media (min-width: 1024px) {
+  html,
+  body,
+  .vgr-shell {
+    height: 100vh;
+    height: 100dvh;
+    overflow: hidden;
+  }
+
+  .vgr-topbar {
+    position: fixed;
+    inset: 0 0 auto 0;
+  }
+
+  .vgr-topbar__nav {
+    display: inline-flex;
+  }
+
+  .vgr-stage {
+    position: fixed;
+    inset: 0;
+    z-index: var(--vgr-z-globe);
+    height: 100%;
+    min-height: 0;
+    max-height: none;
+  }
+
+  .vgr-notices {
+    top: calc(var(--vgr-topbar-h) + 12px);
+    left: calc(var(--vgr-left-inset) + 16px);
+    right: calc(var(--vgr-right-inset) + 16px);
+  }
+
+  .vgr-workspace {
+    display: contents;
+  }
+
+  .vgr-rail {
+    position: fixed;
+    top: var(--vgr-topbar-h);
+    bottom: var(--vgr-footer-h);
+    border-radius: 0;
+    border-top: 0;
+    border-bottom: 0;
+    transition:
+      transform var(--vgr-mid) var(--vgr-ease),
+      opacity var(--vgr-mid) ease;
+  }
+
+  .vgr-rail--left {
+    left: 0;
+    width: var(--vgr-left-w);
+    border-left: 0;
+    border-right: 1px solid var(--vgr-line-subtle);
+  }
+
+  .vgr-rail--right {
+    right: 0;
+    width: var(--vgr-right-w);
+    border-right: 0;
+    border-left: 1px solid var(--vgr-line-subtle);
+  }
+
+  .vgr-rail--left[data-open="false"] {
+    transform: translateX(-100%);
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .vgr-rail--right[data-open="false"] {
+    transform: translateX(100%);
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .vgr-sat-list {
+    max-height: 30vh;
+  }
+
+  /* Dynamically center mission dock inside the visible open Earth region */
+  .vgr-dock-wrap {
+    position: fixed;
+    left: var(--vgr-left-inset);
+    right: var(--vgr-right-inset);
+    bottom: calc(var(--vgr-footer-h) + 14px);
+    padding: 0 12px;
+    border: 0;
+    background: transparent;
+    pointer-events: none;
+    transition: left var(--vgr-mid) var(--vgr-ease), right var(--vgr-mid) var(--vgr-ease);
+  }
+
+  .vgr-dock {
+    pointer-events: auto;
+  }
+
+  .vgr-footer {
+    position: fixed;
+    inset: auto 0 0 0;
+    flex-wrap: nowrap;
+    padding: 0 14px;
+  }
+
+  .vgr-shell[data-left-open="true"] {
+    --vgr-left-inset: var(--vgr-left-w);
+  }
+
+  .vgr-shell[data-right-open="true"] {
+    --vgr-right-inset: var(--vgr-right-w);
+  }
+}
+
+/* Compact laptop (1024px–1279px): keep dock & topbar uncluttered when rails are open */
+@media (min-width: 1024px) and (max-width: 1279px) {
+  .vgr-shell[data-left-open="true"][data-right-open="true"] .vgr-dock__label--secondary {
+    display: none;
+  }
+
+  .vgr-shell[data-left-open="true"] .vgr-target-pill {
+    display: none;
+  }
+}
+
+@media (min-width: 1440px) {
+  :root {
+    --vgr-left-w: 312px;
+    --vgr-right-w: 312px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
+}

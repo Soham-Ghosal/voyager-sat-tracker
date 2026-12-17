@@ -1,0 +1,75 @@
+/* VOYAGER SAT TRACKER — Original Design System Tokens (--vgr-*) */
+
+:root {
+  color-scheme: dark;
+
+  /* Space & architectural surface palette */
+  --vgr-void: #02050b;
+  --vgr-navy: #060b16;
+  --vgr-indigo-deep: #0b1224;
+  --vgr-rail-bg: rgba(5, 9, 20, 0.78);
+  --vgr-rail-bg-top: rgba(10, 16, 34, 0.84);
+  --vgr-bar-bg: rgba(3, 6, 14, 0.82);
+  --vgr-capsule-bg: rgba(6, 11, 24, 0.86);
+  --vgr-popover-bg: rgba(7, 12, 26, 0.94);
+  --vgr-field-bg: rgba(2, 5, 12, 0.62);
+  --vgr-hover-bg: rgba(148, 170, 214, 0.08);
+  --vgr-active-bg: rgba(108, 229, 255, 0.1);
+
+  /* Hairline dividers */
+  --vgr-line-subtle: rgba(148, 170, 214, 0.1);
+  --vgr-line: rgba(148, 170, 214, 0.16);
+  --vgr-line-strong: rgba(108, 229, 255, 0.34);
+
+  /* Typography ink */
+  --vgr-ink-1: #edf2fc;
+  --vgr-ink-2: #a8b5cf;
+  --vgr-ink-3: #6c7b99;
+
+  /* Spectral accents (restrained aerospace palette) */
+  --vgr-cyan: #6ce5ff;
+  --vgr-ice: #baefff;
+  --vgr-violet: #9e8cfc;
+  --vgr-indigo: #6e85ff;
+  --vgr-emerald: #2ee59d;
+  --vgr-amber: #f5b74f;
+  --vgr-coral: #f76e7c;
+
+  /* Typefaces */
+  --vgr-font-display: "Space Grotesk", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --vgr-font-sans: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --vgr-font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  /* Layout metrics */
+  --vgr-topbar-h: 52px;
+  --vgr-footer-h: 28px;
+  --vgr-left-w: 296px;
+  --vgr-right-w: 296px;
+  --vgr-left-inset: 0px;
+  --vgr-right-inset: 0px;
+
+  /* Radii & blur */
+  --vgr-r-xs: 4px;
+  --vgr-r-sm: 6px;
+  --vgr-r-md: 10px;
+  --vgr-r-pill: 999px;
+  --vgr-blur: 18px;
+
+  /* Motion */
+  --vgr-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --vgr-fast: 140ms;
+  --vgr-mid: 240ms;
+
+  /* Elevation */
+  --vgr-shadow-capsule: 0 14px 38px rgba(0, 0, 0, 0.58), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  --vgr-shadow-popover: 0 22px 60px rgba(0, 0, 0, 0.68), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+
+  /* Z-index stack */
+  --vgr-z-globe: 0;
+  --vgr-z-vignette: 1;
+  --vgr-z-rails: 20;
+  --vgr-z-dock: 24;
+  --vgr-z-bar: 30;
+  --vgr-z-notices: 35;
+  --vgr-z-popover: 45;
+}

@@ -1,7 +1,9 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
-  <rect width="64" height="64" rx="14" fill="#05070B" />
-  <rect x="2" y="2" width="60" height="60" rx="12" stroke="#263042" stroke-width="2" />
-  <circle cx="32" cy="32" r="10.5" stroke="#8AEBFF" stroke-width="3.2" />
-  <ellipse cx="32" cy="32" rx="25" ry="9.5" transform="rotate(-26 32 32)" stroke="#A5AAF2" stroke-width="2.6" />
-  <circle cx="49.5" cy="21.8" r="3.6" fill="#8AEBFF" />
+  <rect width="64" height="64" rx="12" fill="#030712" />
+  <rect x="1.5" y="1.5" width="61" height="61" rx="10.5" stroke="#1E2B48" stroke-width="2" />
+  <!-- Original VOYAGER delta-meridian vector emblem -->
+  <path d="M12 44A24 24 0 0 1 52 44" stroke="#9E8CFC" stroke-width="2.4" stroke-linecap="round" stroke-opacity="0.72" />
+  <path d="M17 18L32 47L47 18" stroke="#6CE5FF" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round" />
+  <path d="M25.5 29L32 17L38.5 29" stroke="#E8F0FF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.9" />
+  <circle cx="32" cy="14" r="2.2" fill="#6CE5FF" />
 </svg>

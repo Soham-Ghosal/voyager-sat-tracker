@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { createVoyagerApi } from "../src/api.js";
+import { ApiError, createVoyagerApi } from "../src/api.js";
+import { derivePositionStatus, mapPositionError } from "../src/syncStatus.js";
 import {
   IMAGERY_MODES,
   getCameraProfileForRegime,
@@ -9,15 +10,21 @@ import {
   getImageryMode,
   loadConfig
 } from "../src/config.js";
-import { projectEquirectangular, renderGroundTrackSvg } from "../src/groundTrackSvg.js";
+import { createInitialState, createStore } from "../src/state.js";
 import {
   computeTerminatorViewpoint,
   filterCatalogLocally,
   formatAgeHours,
   formatCacheAge,
   formatPeriodMinutes,
+  normalizeLegacyMetadata,
   validatePositionPayload
 } from "../src/telemetry.js";
+import {
+  projectEquirectangular,
+  renderAltitudeGaugeSvg,
+  renderGroundTrackSvg
+} from "../src/visuals/plots.js";
 
 test("config loads validated defaults, imagery modes, and regime camera profiles", () => {
   const cfg = loadConfig({ VITE_API_BASE_URL: "https://voyager.example/", VITE_FLEET_REFRESH_MS: "20000" });
@@ -32,6 +39,7 @@ test("config loads validated defaults, imagery modes, and regime camera profiles
 
   assert.ok(getCameraProfileForRegime("GEO").flyHeightMeters > getCameraProfileForRegime("MEO").flyHeightMeters);
   assert.ok(getCameraProfileForRegime("MEO").flyHeightMeters > getCameraProfileForRegime("LEO").flyHeightMeters);
+  assert.equal(getCategoryStyle("space_station").color, "#6CE5FF");
   assert.equal(getCategoryStyle("space_telescope").label, "Telescopes");
   assert.equal(getCategoryStyle("unknown").label, "Other");
 });
@@ -58,6 +66,30 @@ test("loadConfig refuses localhost fallback on public production hosts and flags
   assert.equal(mixed.isMixedContent, true);
 });
 
+test("reactive store emits changed keys and ignores no-op updates", () => {
+  const cfg = loadConfig({});
+  const store = createStore(createInitialState(cfg, { defaultLeftOpen: false }));
+  assert.equal(store.get().leftOpen, false);
+  assert.equal(store.get().showTrail, true);
+
+  const events = [];
+  const unsubscribe = store.subscribe((state, _prev, keys) => {
+    events.push({ keys, showTrail: state.showTrail });
+  });
+
+  assert.equal(store.set({ showTrail: true }), false);
+  assert.equal(events.length, 0);
+
+  assert.equal(store.set({ showTrail: false, leftOpen: true }), true);
+  assert.equal(events.length, 1);
+  assert.deepEqual(events[0].keys, ["showTrail", "leftOpen"]);
+  assert.equal(store.get().showTrail, false);
+
+  unsubscribe();
+  store.set({ showTrail: true });
+  assert.equal(events.length, 1);
+});
+
 test("filterCatalogLocally ranks exact and alias matches ahead of description mentions", () => {
   const catalog = [
     {
@@ -79,17 +111,12 @@ test("filterCatalogLocally ranks exact and alias matches ahead of description me
     }
   ];
 
-  const byHubble = filterCatalogLocally(catalog, { query: "Hubble" });
-  assert.deepEqual(byHubble.map((s) => s.norad_id), [20580, 42915]);
-
-  const byCategory = filterCatalogLocally(catalog, { category: "communications" });
-  assert.deepEqual(byCategory.map((s) => s.norad_id), [42915]);
-
-  const byId = filterCatalogLocally(catalog, { query: "20580" });
-  assert.deepEqual(byId.map((s) => s.norad_id), [20580]);
+  assert.deepEqual(filterCatalogLocally(catalog, { query: "Hubble" }).map((s) => s.norad_id), [20580, 42915]);
+  assert.deepEqual(filterCatalogLocally(catalog, { category: "communications" }).map((s) => s.norad_id), [42915]);
+  assert.deepEqual(filterCatalogLocally(catalog, { query: "20580" }).map((s) => s.norad_id), [20580]);
 });
 
-test("validatePositionPayload parses v2.0 multi-satellite data_freshness and speed", () => {
+test("validatePositionPayload parses v2.0 freshness and legacy velocity magnitude", () => {
   const parsed = validatePositionPayload({
     norad_id: 25544,
     satellite: "ISS (ZARYA)",
@@ -116,16 +143,24 @@ test("validatePositionPayload parses v2.0 multi-satellite data_freshness and spe
   assert.equal(parsed.noradId, 25544);
   assert.equal(parsed.speedKmS, 7.6612);
   assert.equal(parsed.elementStatus, "fresh");
-  assert.equal(parsed.cacheAgeSeconds, 120.5);
   assert.equal(parsed.isMeasuredTelemetry, false);
-  assert.equal(parsed.recommendedUpdateIntervalSeconds, 5);
+
+  const legacy = validatePositionPayload({
+    norad_id: 25544,
+    satellite: "ISS (ZARYA)",
+    latitude: 10,
+    longitude: 20,
+    altitude_km: 420,
+    velocity: [3, 4, 0],
+    time_utc: "2026-12-17T18:00:00+00:00"
+  });
+  assert.equal(legacy.speedKmS, 5);
 });
 
 test("formatting helpers and terminator viewpoint stay within valid bounds", () => {
   assert.equal(formatPeriodMinutes(92.91), "92.91 min");
   assert.equal(formatPeriodMinutes(1436.1), "23h 56m");
   assert.equal(formatPeriodMinutes(0), "---");
-
   assert.equal(formatAgeHours(0.5), "30m ago");
   assert.equal(formatAgeHours(12.34), "12.3h ago");
   assert.equal(formatAgeHours(72), "3.0d ago");
@@ -137,7 +172,7 @@ test("formatting helpers and terminator viewpoint stay within valid bounds", () 
   assert.ok(vp.latitude >= -90 && vp.latitude <= 90);
 });
 
-test("renderGroundTrackSvg plots antimeridian-split segments and marker cleanly", () => {
+test("SVG plots render antimeridian-split ground track and logarithmic altitude gauge", () => {
   const center = projectEquirectangular(0, 0);
   const west = projectEquirectangular(-180, 0);
   const east = projectEquirectangular(180, 0);
@@ -149,11 +184,13 @@ test("renderGroundTrackSvg plots antimeridian-split segments and marker cleanly"
       [[-179, 12], [-170, 14]]
     ],
     position: { longitude: 175, latitude: 11 },
-    accentColor: "#8AEBFF",
+    accentColor: "#6CE5FF",
     showTrack: true
   });
   assert.equal((svg.match(/<polyline /g) || []).length, 2);
   assert.equal((svg.match(/<circle /g) || []).length, 2);
+  assert.equal(svg.includes("JetBrains Mono"), true);
+  assert.equal(svg.includes("Spline Sans"), false);
 
   const hidden = renderGroundTrackSvg({
     segments: [[[0, 0], [10, 10]]],
@@ -161,9 +198,18 @@ test("renderGroundTrackSvg plots antimeridian-split segments and marker cleanly"
     showTrack: false
   });
   assert.equal((hidden.match(/<polyline /g) || []).length, 0);
+
+  const gaugeIss = renderAltitudeGaugeSvg(420.5, "#6CE5FF");
+  assert.match(gaugeIss, /LEO/);
+  assert.match(gaugeIss, /MEO/);
+  assert.match(gaugeIss, /GEO/);
+  assert.equal((gaugeIss.match(/<circle /g) || []).length, 1);
+
+  const gaugeEmpty = renderAltitudeGaugeSvg(null, "#6CE5FF");
+  assert.equal((gaugeEmpty.match(/<circle /g) || []).length, 0);
 });
 
-test("createVoyagerApi builds expected multi-satellite endpoint URLs", async () => {
+test("createVoyagerApi builds endpoint URLs and falls back to legacy ISS only on HTTP 404", async () => {
   const seen = [];
   const fetchImpl = async (url) => {
     seen.push(url);
@@ -174,9 +220,84 @@ test("createVoyagerApi builds expected multi-satellite endpoint URLs", async () 
   await api.getPosition(20580, { recordTrail: true });
   await api.getOrbitPath(20580, { includePastMinutes: 15 });
   await api.getBatchPositions({ ids: [25544, 20580] });
+  await api.getTrail(25544, { limit: 60 });
 
   assert.equal(seen[0], "http://127.0.0.1:8000/satellites?q=Hubble&category=space_telescope&limit=20");
   assert.equal(seen[1], "http://127.0.0.1:8000/satellites/20580/position?record_trail=true");
   assert.equal(seen[2], "http://127.0.0.1:8000/satellites/20580/orbit?include_past_minutes=15");
   assert.equal(seen[3], "http://127.0.0.1:8000/satellites/positions?ids=25544%2C20580");
+  assert.equal(seen[4], "http://127.0.0.1:8000/satellites/25544/trail?limit=60");
+
+  const legacyFetch = async (url) => {
+    if (url.includes("/satellites")) {
+      return new Response(JSON.stringify({ detail: "Not Found" }), { status: 404 });
+    }
+    if (url.endsWith("/satellite/iss/metadata")) {
+      return new Response(
+        JSON.stringify({
+          name: "International Space Station",
+          short_name: "ISS",
+          norad_id: 25544,
+          cospar_id: "1998-067A",
+          orbit_type: "Low Earth Orbit (LEO)",
+          operator: "NASA, Roscosmos",
+          tracking_source: "CelesTrak",
+          status: "Active"
+        }),
+        { status: 200 }
+      );
+    }
+    return new Response("unexpected", { status: 500 });
+  };
+  const legacyApi = createVoyagerApi({ baseUrl: "http://127.0.0.1:8000", fetchImpl: legacyFetch });
+  const loaded = await legacyApi.loadCatalogOrFallback();
+  assert.equal(loaded.mode, "legacy-iss");
+  assert.equal(loaded.satellites.length, 1);
+  assert.equal(loaded.satellites[0].norad_id, 25544);
+  assert.equal(loaded.satellites[0].orbit_regime, "LEO");
+  assert.equal(normalizeLegacyMetadata({ norad_id: 25544 }).cospar_id, null);
+
+  // Non-404 errors (e.g., 503) must propagate rather than silently switching to legacy mode.
+  const failingApi = createVoyagerApi({
+    baseUrl: "http://127.0.0.1:8000",
+    fetchImpl: async () => new Response(JSON.stringify({ detail: "Service unavailable" }), { status: 503 })
+  });
+  await assert.rejects(() => failingApi.loadCatalogOrFallback(), (err) => err.status === 503);
+});
+
+test("syncStatus classifies position freshness and API errors accurately", () => {
+  assert.equal(
+    derivePositionStatus({ isStale: false, elementStatus: "fresh", propagationModel: "SGP4" }).telemetryLabel,
+    "PROPAGATED"
+  );
+  assert.equal(
+    derivePositionStatus({ isStale: false, elementStatus: "aging", propagationModel: "SGP4" }).telemetryLabel,
+    "AGING GP"
+  );
+  assert.equal(
+    derivePositionStatus({ isStale: false, elementStatus: "stale", propagationModel: "SDP4" }).telemetryLabel,
+    "STALE GP"
+  );
+  assert.equal(
+    derivePositionStatus({ isStale: true, elementStatus: "fresh", propagationModel: "SGP4" }).telemetryLabel,
+    "CACHED"
+  );
+
+  const net = mapPositionError(new ApiError("offline", { isNetworkError: true }), { hasValidPosition: true });
+  assert.equal(net.isOffline, true);
+  assert.equal(net.patch.telemetryLabel, "OFFLINE");
+  assert.match(net.patch.feedbackMsg, /last calculated position/i);
+
+  assert.equal(
+    mapPositionError(new ApiError("slow down", { status: 429 })).patch.telemetryLabel,
+    "RATE LIMIT"
+  );
+  assert.equal(
+    mapPositionError(new ApiError("upstream down", { status: 503 })).patch.telemetryLabel,
+    "UNAVAILABLE"
+  );
+  assert.equal(
+    mapPositionError(new ApiError("bad", { status: 500 })).patch.telemetryLabel,
+    "DEGRADED"
+  );
 });

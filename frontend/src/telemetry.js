@@ -191,7 +191,15 @@ export function validatePositionPayload(data) {
     : null;
   const timestampDate = parseUtcDate(data.time_utc);
   const noradId = parseNumber(data.norad_id);
-  const speedKmS = parseNumber(data.speed_km_s);
+  let speedKmS = parseNumber(data.speed_km_s);
+  if (speedKmS === null && Array.isArray(data.velocity) && data.velocity.length === 3) {
+    const vx = parseNumber(data.velocity[0]);
+    const vy = parseNumber(data.velocity[1]);
+    const vz = parseNumber(data.velocity[2]);
+    if (vx !== null && vy !== null && vz !== null) {
+      speedKmS = Math.hypot(vx, vy, vz);
+    }
+  }
   const cacheStale = freshness ? Boolean(freshness.cache_stale) : Boolean(data.data_stale);
   const elementStatus =
     freshness && typeof freshness.element_status === "string"
@@ -330,4 +338,45 @@ export function filterCatalogLocally(satellites, { query = "", category = "" } =
     ranked.sort((a, b) => a.rank - b.rank || a.index - b.index);
   }
   return ranked.map((item) => item.sat);
+}
+
+/**
+ * Normalizes a legacy `/satellite/iss/metadata` payload into a catalog record
+ * without inventing unsupported fields.
+ */
+export function normalizeLegacyMetadata(data) {
+  if (!data || typeof data !== "object") {
+    throw new Error("Legacy ISS metadata response is empty or invalid.");
+  }
+  const noradId = parseNumber(data.norad_id) ?? 25544;
+  const orbitRaw = typeof data.orbit_type === "string" ? data.orbit_type : "";
+  const regimeMatch = orbitRaw.match(/\(([A-Z]{2,4})\)/);
+  const orbitRegime = regimeMatch ? regimeMatch[1] : formatOrbitClass(orbitRaw) || "LEO";
+  const parts = [];
+  if (data.orbit_type) parts.push(`Orbit: ${data.orbit_type}.`);
+  if (data.position_method) parts.push(`Propagated via ${data.position_method}.`);
+  if (data.launch_vehicle) parts.push(`Launched aboard ${data.launch_vehicle}.`);
+
+  return {
+    name: data.name || "International Space Station",
+    catalog_name: "ISS (ZARYA)",
+    short_name: data.short_name || "ISS",
+    norad_id: Math.trunc(noradId),
+    cospar_id: data.cospar_id || null,
+    category: "space_station",
+    category_label: "Space Stations",
+    orbit_regime: orbitRegime,
+    operator: data.operator || null,
+    launch_date: data.launch_date || null,
+    mission_description:
+      parts.join(" ") || "Tracked via the legacy ISS-only backend endpoint.",
+    orbital_data_source: data.tracking_source
+      ? `${data.tracking_source} GP`
+      : "CelesTrak GP",
+    celestrak_group: null,
+    tracking_status: String(data.status || "active").toLowerCase(),
+    recommended_update_interval_seconds: 5,
+    aliases: ["ISS", "ZARYA"],
+    registered: true
+  };
 }
