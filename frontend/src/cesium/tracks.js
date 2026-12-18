@@ -202,22 +202,54 @@ export function createTrackManager(scene, { maxTrailPoints = 180, accentColor = 
     if (pastPositions.length >= 2) {
       orbitCollection.add({
         positions: pastPositions,
-        width: 1.5,
+        width: 1.6,
         show: showOrbit,
-        material: Cesium.Material.fromType("Color", { color: baseColor.withAlpha(0.28) })
+        material: Cesium.Material.fromType("Color", { color: baseColor.withAlpha(0.34) })
       });
     }
 
+    // Taper opacity near the end of the open 1-orbit ECEF window (Earth rotates ~23.5°
+    // per LEO orbit, so the path does not close on itself) instead of ending abruptly.
     if (futurePositions.length >= 2) {
-      orbitCollection.add({
-        positions: futurePositions,
-        width: 2.5,
-        show: showOrbit,
-        material: Cesium.Material.fromType("PolylineGlow", {
-          glowPower: 0.14,
-          color: baseColor.withAlpha(0.84)
-        })
-      });
+      const n = futurePositions.length;
+      if (n < 12) {
+        orbitCollection.add({
+          positions: futurePositions,
+          width: 2.5,
+          show: showOrbit,
+          material: Cesium.Material.fromType("PolylineGlow", {
+            glowPower: 0.14,
+            color: baseColor.withAlpha(0.84)
+          })
+        });
+      } else {
+        const cut1 = Math.max(2, Math.floor(n * 0.72));
+        const cut2 = Math.max(cut1 + 1, Math.floor(n * 0.88));
+        orbitCollection.add({
+          positions: futurePositions.slice(0, cut1 + 1),
+          width: 2.5,
+          show: showOrbit,
+          material: Cesium.Material.fromType("PolylineGlow", {
+            glowPower: 0.14,
+            color: baseColor.withAlpha(0.84)
+          })
+        });
+        orbitCollection.add({
+          positions: futurePositions.slice(cut1, cut2 + 1),
+          width: 2.0,
+          show: showOrbit,
+          material: Cesium.Material.fromType("PolylineGlow", {
+            glowPower: 0.1,
+            color: baseColor.withAlpha(0.46)
+          })
+        });
+        orbitCollection.add({
+          positions: futurePositions.slice(cut2),
+          width: 1.4,
+          show: showOrbit,
+          material: Cesium.Material.fromType("Color", { color: baseColor.withAlpha(0.18) })
+        });
+      }
     }
 
     if (Array.isArray(orbitData.ground_track_segments)) {

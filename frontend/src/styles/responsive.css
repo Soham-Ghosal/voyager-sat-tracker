@@ -139,8 +139,31 @@
     pointer-events: none;
   }
 
+  .vgr-section {
+    padding: 11px 14px;
+  }
+
+  .vgr-rail__body {
+    padding-bottom: 10px;
+  }
+
+  /* Keep the full mission dossier visible while the directory list flex-fills remaining height */
+  .vgr-rail--left #section-directory {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 0;
+    min-height: 260px;
+    padding-bottom: 6px;
+  }
+
+  .vgr-rail--left #section-mission {
+    flex-shrink: 0;
+  }
+
   .vgr-sat-list {
-    max-height: 30vh;
+    flex: 1 1 0;
+    min-height: 120px;
+    max-height: none;
   }
 
   /* Dynamically center mission dock inside the visible open Earth region */

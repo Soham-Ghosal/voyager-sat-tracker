@@ -58,6 +58,20 @@ export function getCategoryStyle(categoryId) {
   return CATEGORY_STYLES[categoryId] || DEFAULT_CATEGORY_STYLE;
 }
 
+/**
+ * Returns ordered NASA GIBS date tokens targeting the most recent completed UTC
+ * mosaic (accounting for ~3–5 h LANCE processing latency), with older-day and
+ * "default" fallbacks if a date tile is unavailable.
+ */
+export function getCompleteGibsDateCandidates(now = new Date()) {
+  const baseMs = now instanceof Date && !Number.isNaN(now.getTime()) ? now.getTime() : Date.now();
+  const formatUtcDay = (offsetHours) =>
+    new Date(baseMs - offsetHours * 3_600_000).toISOString().slice(0, 10);
+  const first = formatUtcDay(30);
+  const second = formatUtcDay(54);
+  return first === second ? [first, "default"] : [first, second, "default"];
+}
+
 export const IMAGERY_MODES = Object.freeze([
   {
     id: "orbital",
@@ -74,12 +88,15 @@ export const IMAGERY_MODES = Object.freeze([
   {
     id: "clouds",
     label: "True Color",
-    tooltip: "Latest NASA/NOAA-20 VIIRS true-color imagery with global clouds + night lights",
+    tooltip: "Latest complete daily NASA/NOAA-20 VIIRS true-color clouds over Blue Marble + night lights",
     attributionText: "NASA GIBS (VIIRS NOAA-20 True Color & City Lights)",
     attributionUrl: "https://earthdata.nasa.gov/eosdis/science-system-description/eosdis-components/gibs",
     dayUrl:
-      "https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/VIIRS_NOAA20_CorrectedReflectance_TrueColor/default/default/GoogleMapsCompatible_Level9/{z}/{y}/{x}.jpg",
+      "https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/VIIRS_NOAA20_CorrectedReflectance_TrueColor/default/{time}/GoogleMapsCompatible_Level9/{z}/{y}/{x}.jpg",
     dayMaxLevel: 9,
+    useCompleteDailyDate: true,
+    underlayModeId: "orbital",
+    transparentBlackThreshold: 0.02,
     useNightLights: true,
     enableLighting: true
   },

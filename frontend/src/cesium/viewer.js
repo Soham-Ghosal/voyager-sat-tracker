@@ -113,6 +113,8 @@ export class CesiumGlobe {
     globe.baseColor = Cesium.Color.fromCssColorString("#060B16");
     globe.showGroundAtmosphere = true;
     globe.atmosphereLightIntensity = 12.0;
+    globe.lightingFadeOutDistance = 7_500_000;
+    globe.lightingFadeInDistance = 12_000_000;
     globe.nightFadeOutDistance = 500_000;
     globe.nightFadeInDistance = 2_500_000;
     globe.maximumScreenSpaceError = 1.5;

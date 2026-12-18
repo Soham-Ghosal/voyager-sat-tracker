@@ -37,7 +37,7 @@ export function createMarkerManager(viewer) {
     if (entity.label) {
       entity.label.show = isSelected || (showLabels && showAll);
       entity.label.font = isSelected ? FONT_SELECTED : FONT_FLEET;
-      entity.label.fillColor = Cesium.Color.fromCssColorString(isSelected ? "#EDF2FC" : "#A8B5CF");
+      entity.label.fillColor = Cesium.Color.fromCssColorString(isSelected ? "#EDF2FC" : "#CBD5E8");
       entity.label.showBackground = isSelected;
       entity.label.pixelOffset = new Cesium.Cartesian2(0, isSelected ? -20 : -11);
       entity.label.disableDepthTestDistance = isSelected ? Number.POSITIVE_INFINITY : 0;
@@ -89,11 +89,11 @@ export function createMarkerManager(viewer) {
         label: {
           text: label,
           font: FONT_FLEET,
-          fillColor: Cesium.Color.fromCssColorString("#A8B5CF"),
+          fillColor: Cesium.Color.fromCssColorString("#CBD5E8"),
           outlineColor: Cesium.Color.fromCssColorString("#02050B"),
-          outlineWidth: 2.5,
+          outlineWidth: 3.2,
           style: Cesium.LabelStyle.FILL_AND_OUTLINE,
-          backgroundColor: Cesium.Color.fromCssColorString("rgba(2, 5, 11, 0.8)"),
+          backgroundColor: Cesium.Color.fromCssColorString("rgba(2, 5, 11, 0.86)"),
           backgroundPadding: new Cesium.Cartesian2(6, 3),
           verticalOrigin: Cesium.VerticalOrigin.BOTTOM,
           pixelOffset: new Cesium.Cartesian2(0, -11),

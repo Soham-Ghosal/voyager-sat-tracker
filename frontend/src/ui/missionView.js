@@ -48,6 +48,7 @@ export function createMissionView(els, store) {
 
     const modelSuffix = s.propagationModel ? ` · ${s.propagationModel}` : "";
     setText(els.missionOrbit, `${sat.orbit_regime || "---"}${modelSuffix}`);
+    if (els.missionOrbit) els.missionOrbit.style.color = style.color;
     setText(els.missionLaunch, formatLaunchDate(sat.launch_date));
     setText(els.missionOperator, sat.operator || "Unverified");
     setText(els.missionSource, sat.orbital_data_source || "CelesTrak GP");

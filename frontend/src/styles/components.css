@@ -346,20 +346,20 @@
 .vgr-chips {
   display: flex;
   flex-wrap: wrap;
-  gap: 5px;
-  margin-bottom: 10px;
+  gap: 4px;
+  margin-bottom: 8px;
 }
 
 .vgr-chip {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  height: 24px;
-  padding: 0 8px;
+  gap: 4px;
+  height: 22px;
+  padding: 0 7px;
   border: 1px solid var(--vgr-line-subtle);
   border-radius: var(--vgr-r-xs);
   background: rgba(255, 255, 255, 0.018);
-  font-size: 10.5px;
+  font-size: 10px;
   font-weight: 500;
   color: var(--vgr-ink-2);
   white-space: nowrap;
@@ -389,7 +389,10 @@
   display: flex;
   flex-direction: column;
   gap: 1px;
-  max-height: 250px;
+  max-height: 240px;
+  padding: 0 2px 14px 0;
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 14px), transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 14px), transparent 100%);
 }
 
 .vgr-sat-item {
@@ -397,9 +400,9 @@
   display: grid;
   grid-template-columns: 8px minmax(0, 1fr) auto;
   align-items: center;
-  gap: 10px;
+  gap: 9px;
   width: 100%;
-  padding: 8px 8px 8px 10px;
+  padding: 6.5px 8px 6.5px 10px;
   border-radius: var(--vgr-r-sm);
   text-align: left;
   transition: background var(--vgr-fast) ease;
@@ -530,11 +533,11 @@
 }
 
 .vgr-mission__title {
-  margin-top: 5px;
+  margin-top: 4px;
   font-family: var(--vgr-font-display);
-  font-size: 17px;
+  font-size: 16px;
   font-weight: 600;
-  line-height: 1.22;
+  line-height: 1.2;
   letter-spacing: -0.01em;
   color: var(--vgr-ink-1);
 }
@@ -592,9 +595,9 @@
 .vgr-kv-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px 14px;
-  margin-top: 12px;
-  padding-top: 12px;
+  gap: 8px 12px;
+  margin-top: 10px;
+  padding-top: 10px;
   border-top: 1px solid var(--vgr-line-subtle);
 }
 

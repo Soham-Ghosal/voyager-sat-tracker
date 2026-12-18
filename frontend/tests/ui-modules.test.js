@@ -7,6 +7,7 @@ import {
   IMAGERY_MODES,
   getCameraProfileForRegime,
   getCategoryStyle,
+  getCompleteGibsDateCandidates,
   getImageryMode,
   loadConfig
 } from "../src/config.js";
@@ -34,8 +35,23 @@ test("config loads validated defaults, imagery modes, and regime camera profiles
 
   assert.equal(IMAGERY_MODES.length, 3);
   assert.equal(getImageryMode("orbital").useNightLights, true);
+  assert.equal(getImageryMode("clouds").underlayModeId, "orbital");
+  assert.equal(getImageryMode("clouds").useCompleteDailyDate, true);
+  assert.ok(getImageryMode("clouds").transparentBlackThreshold > 0);
   assert.equal(getImageryMode("map").useNightLights, false);
   assert.equal(getImageryMode("unknown").id, "orbital");
+
+  // 30h latency offset ensures the latest fully scanned UTC day is chosen, never today's partial swath.
+  assert.deepEqual(getCompleteGibsDateCandidates(new Date("2026-12-17T19:26:00Z")), [
+    "2026-12-16",
+    "2026-12-15",
+    "default"
+  ]);
+  assert.deepEqual(getCompleteGibsDateCandidates(new Date("2026-12-18T03:00:00Z")), [
+    "2026-12-16",
+    "2026-12-15",
+    "default"
+  ]);
 
   assert.ok(getCameraProfileForRegime("GEO").flyHeightMeters > getCameraProfileForRegime("MEO").flyHeightMeters);
   assert.ok(getCameraProfileForRegime("MEO").flyHeightMeters > getCameraProfileForRegime("LEO").flyHeightMeters);

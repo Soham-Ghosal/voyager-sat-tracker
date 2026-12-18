@@ -110,17 +110,28 @@ a {
   border: 0;
 }
 
-/* Restraint scrollbars */
+/* Restrained arrowless scrollbars (Firefox via @supports so Chromium keeps ::-webkit-scrollbar) */
 .vgr-scroll {
   overflow-y: auto;
   overscroll-behavior: contain;
-  scrollbar-width: thin;
-  scrollbar-color: rgba(148, 170, 214, 0.24) transparent;
+}
+
+@supports not selector(::-webkit-scrollbar) {
+  .vgr-scroll {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(148, 170, 214, 0.24) transparent;
+  }
 }
 
 .vgr-scroll::-webkit-scrollbar {
-  width: 5px;
-  height: 5px;
+  width: 4px;
+  height: 4px;
+}
+
+.vgr-scroll::-webkit-scrollbar-button {
+  display: none;
+  width: 0;
+  height: 0;
 }
 
 .vgr-scroll::-webkit-scrollbar-track {
@@ -129,11 +140,11 @@ a {
 
 .vgr-scroll::-webkit-scrollbar-thumb {
   border-radius: var(--vgr-r-pill);
-  background: rgba(148, 170, 214, 0.22);
+  background: rgba(148, 170, 214, 0.2);
 }
 
 .vgr-scroll::-webkit-scrollbar-thumb:hover {
-  background: rgba(148, 170, 214, 0.42);
+  background: rgba(148, 170, 214, 0.4);
 }
 
 @keyframes vgr-spin {
