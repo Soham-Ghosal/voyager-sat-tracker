@@ -97,6 +97,11 @@ test("valid favicon, honest attribution, CSP-clean HTML, and no Cesium Ion token
   const inlineScripts = [...html.matchAll(/<script\b(?![^>]*\bsrc=)[^>]*>/gi)];
   assert.equal(inlineScripts.length, 0, "Inline <script> tags violate strict CSP");
 
+  // Cloudflare _headers CSP must allow CesiumJS Knockout/WASM evaluation and blob workers.
+  const headersText = fs.readFileSync(path.join(frontendRoot, "public", "_headers"), "utf8");
+  assert.match(headersText, /script-src[^;\n]*'unsafe-eval'/);
+  assert.match(headersText, /worker-src[^;\n]*blob:/);
+
   for (const file of activeSources) {
     const content = fs.readFileSync(file, "utf8");
     assert.equal(
