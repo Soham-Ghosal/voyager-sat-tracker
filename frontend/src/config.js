@@ -2,6 +2,8 @@
 
 import { DEFAULT_API_BASE_URL, normalizeApiBaseUrl, parsePositiveInt } from "./telemetry.js";
 
+const RETIRED_RAILWAY_API_RE = /^https?:\/\/voyager-api-production\.up\.railway\.app(?:\/.*)?$/i;
+
 function isLocalHostname(hostname) {
   return hostname === "localhost" || hostname === "127.0.0.1" || hostname === "[::1]";
 }
@@ -13,7 +15,8 @@ export function loadConfig(
   const isProdBuild = Boolean(env.PROD);
   const hostname = locationObj?.hostname || "";
   const protocol = locationObj?.protocol || "";
-  const explicitUrl = normalizeApiBaseUrl(env.VITE_API_BASE_URL, "");
+  const rawExplicitUrl = normalizeApiBaseUrl(env.VITE_API_BASE_URL, "");
+  const explicitUrl = RETIRED_RAILWAY_API_RE.test(rawExplicitUrl) ? "" : rawExplicitUrl;
 
   // Allow localhost fallback only during local development or local vite preview.
   // On deployed public hosts, default to the built-in same-origin Cloudflare Worker

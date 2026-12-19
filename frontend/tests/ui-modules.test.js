@@ -76,6 +76,12 @@ test("loadConfig defaults deployed builds to same-origin /api (never localhost) 
   assert.equal(localPreview.isApiConfigured, true);
   assert.equal(localPreview.apiBaseUrl, "http://127.0.0.1:8000");
 
+  const retiredRailway = loadConfig(
+    { PROD: true, VITE_API_BASE_URL: "https://voyager-api-production.up.railway.app" },
+    { hostname: "voyager-sat-tracker.ghosalm816.workers.dev", protocol: "https:" }
+  );
+  assert.equal(retiredRailway.apiBaseUrl, "/api");
+
   const mixed = loadConfig(
     { PROD: true, VITE_API_BASE_URL: "http://api.example.com" },
     { hostname: "voyager-sat-tracker.workers.dev", protocol: "https:" }
