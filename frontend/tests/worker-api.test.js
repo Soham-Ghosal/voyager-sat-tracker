@@ -1,13 +1,15 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { clearGpCacheForTests } from "../worker/gpStore.js";
+import { GP_SNAPSHOT_URL, clearGpCacheForTests } from "../worker/gpStore.js";
 import worker, { handleApiRequest } from "../worker/index.js";
 import { clearTrailsForTests } from "../worker/trailStore.js";
 
-const SAMPLE_GP = {
-  25544: [
-    {
+const SAMPLE_SNAPSHOT = {
+  fetched_at_utc: new Date().toISOString(),
+  source: "CelesTrak GP",
+  records: {
+    "25544": {
       OBJECT_NAME: "ISS (ZARYA)",
       OBJECT_ID: "1998-067A",
       EPOCH: "2026-12-19T03:01:34.896576",
@@ -25,10 +27,8 @@ const SAMPLE_GP = {
       BSTAR: 0.0001421,
       MEAN_MOTION_DOT: 0.00007812,
       MEAN_MOTION_DDOT: 0
-    }
-  ],
-  51850: [
-    {
+    },
+    "51850": {
       OBJECT_NAME: "GOES 18",
       OBJECT_ID: "2022-021A",
       EPOCH: "2026-12-19T02:10:00.000000",
@@ -47,27 +47,24 @@ const SAMPLE_GP = {
       MEAN_MOTION_DOT: 0.00000012,
       MEAN_MOTION_DDOT: 0
     }
-  ]
+  }
 };
 
 function makeMockFetch({ shouldFail = false } = {}) {
   let calls = 0;
+  let lastUrl = null;
   const fetchImpl = async (url) => {
     calls += 1;
+    lastUrl = String(url);
     if (shouldFail) {
       return new Response("Service Unavailable", { status: 503 });
     }
-    const m = String(url).match(/CATNR=(\d+)/);
-    const id = m ? Number(m[1]) : 0;
-    if (SAMPLE_GP[id]) {
-      return new Response(JSON.stringify(SAMPLE_GP[id]), {
-        status: 200,
-        headers: { "Content-Type": "application/json" }
-      });
-    }
-    return new Response("No GP data found", { status: 200 });
+    return new Response(JSON.stringify(SAMPLE_SNAPSHOT), {
+      status: 200,
+      headers: { "Content-Type": "application/json" }
+    });
   };
-  return { fetchImpl, getCalls: () => calls };
+  return { fetchImpl, getCalls: () => calls, getLastUrl: () => lastUrl };
 }
 
 test("Worker serves catalog, search ranking, health, and delegates non-API paths to ASSETS", async () => {
@@ -96,7 +93,7 @@ test("Worker serves catalog, search ranking, health, and delegates non-API paths
   assert.equal(await assetRes.text(), "<svg/>");
 });
 
-test("Worker propagates SGP4/SDP4 positions, orbital data, orbit paths, passes, trails, and legacy ISS", async () => {
+test("Worker ingests GP snapshot in 1 request and propagates SGP4/SDP4 positions, orbit paths, passes, trails, and legacy ISS", async () => {
   clearGpCacheForTests();
   clearTrailsForTests();
   const mock = makeMockFetch();
@@ -105,7 +102,7 @@ test("Worker propagates SGP4/SDP4 positions, orbital data, orbit paths, passes, 
     new Request("https://voyager.example/api/satellites/25544/position?record_trail=true"),
     {},
     null,
-    { fetchImpl: mock.fetchImpl }
+    { fetchImpl: mock.fetchImpl, useBundledFallback: false }
   );
   assert.equal(posRes.status, 200);
   const pos = await posRes.json();
@@ -114,13 +111,14 @@ test("Worker propagates SGP4/SDP4 positions, orbital data, orbit paths, passes, 
   assert.equal(pos.is_measured_telemetry, false);
   assert.ok(pos.altitude_km > 350 && pos.altitude_km < 500);
   assert.equal(mock.getCalls(), 1);
+  assert.equal(mock.getLastUrl(), GP_SNAPSHOT_URL);
 
-  // Subsequent endpoints reuse the 2-hour cache without hitting CelesTrak again.
+  // Subsequent endpoints and other satellites in the snapshot reuse the isolate cache with 0 extra fetches.
   const orbRes = await handleApiRequest(
     new Request("https://voyager.example/api/satellites/25544/orbital-data"),
     {},
     null,
-    { fetchImpl: mock.fetchImpl }
+    { fetchImpl: mock.fetchImpl, useBundledFallback: false }
   );
   assert.equal(orbRes.status, 200);
   const orb = await orbRes.json();
@@ -131,7 +129,7 @@ test("Worker propagates SGP4/SDP4 positions, orbital data, orbit paths, passes, 
     new Request("https://voyager.example/api/satellites/25544/orbit?include_past_minutes=15"),
     {},
     null,
-    { fetchImpl: mock.fetchImpl }
+    { fetchImpl: mock.fetchImpl, useBundledFallback: false }
   );
   assert.equal(pathRes.status, 200);
   const orbitPath = await pathRes.json();
@@ -142,7 +140,7 @@ test("Worker propagates SGP4/SDP4 positions, orbital data, orbit paths, passes, 
     new Request("https://voyager.example/api/satellites/25544/passes?lat=22.57&lon=88.36&days=1&max_passes=3"),
     {},
     null,
-    { fetchImpl: mock.fetchImpl }
+    { fetchImpl: mock.fetchImpl, useBundledFallback: false }
   );
   assert.equal(passRes.status, 200);
   const passes = await passRes.json();
@@ -153,38 +151,54 @@ test("Worker propagates SGP4/SDP4 positions, orbital data, orbit paths, passes, 
     new Request("https://voyager.example/api/satellites/25544/trail"),
     {},
     null,
-    { fetchImpl: mock.fetchImpl }
+    { fetchImpl: mock.fetchImpl, useBundledFallback: false }
   );
   const trail = await trailRes.json();
   assert.equal(trail.point_count, 1);
 
-  // Batch + deep-space SDP4 (GOES-18) + legacy ISS
+  // Batch + deep-space SDP4 (GOES-18) + legacy ISS — still only 1 upstream snapshot call total!
   const batchRes = await handleApiRequest(
     new Request("https://voyager.example/api/satellites/positions?ids=25544,51850"),
     {},
     null,
-    { fetchImpl: mock.fetchImpl }
+    { fetchImpl: mock.fetchImpl, useBundledFallback: false }
   );
   const batch = await batchRes.json();
   assert.equal(batch.returned_count, 2);
   const goes = batch.positions.find((p) => p.norad_id === 51850);
   assert.equal(goes.propagation_model, "SDP4");
   assert.ok(goes.altitude_km > 35000);
-  assert.equal(mock.getCalls(), 2);
+  assert.equal(mock.getCalls(), 1);
 
   const legacyRes = await handleApiRequest(
     new Request("https://voyager.example/api/satellite/iss"),
     {},
     null,
-    { fetchImpl: mock.fetchImpl }
+    { fetchImpl: mock.fetchImpl, useBundledFallback: false }
   );
   assert.equal(legacyRes.status, 200);
-  assert.equal(mock.getCalls(), 2);
+  assert.equal(mock.getCalls(), 1);
 });
 
-test("Worker validates invalid inputs (404/422) and returns 503 with Retry-After during cold CelesTrak outage", async () => {
+test("Worker falls back cleanly to bundled 12-satellite gpSnapshot.json when upstream fails, and returns 503 when fallback is disabled", async () => {
   clearGpCacheForTests();
+  const failing = makeMockFetch({ shouldFail: true });
 
+  // Production default (useBundledFallback: true): all 12 cataloged satellites succeed immediately
+  const batchFallbackRes = await handleApiRequest(
+    new Request("https://voyager.example/api/satellites/positions"),
+    {},
+    null,
+    { fetchImpl: failing.fetchImpl }
+  );
+  assert.equal(batchFallbackRes.status, 200);
+  const batchFallback = await batchFallbackRes.json();
+  assert.equal(batchFallback.returned_count, 12);
+  assert.equal(batchFallback.error_count, 0);
+  assert.equal(failing.getCalls(), 1);
+
+  // Input validation & cold outage when bundled fallback is explicitly disabled
+  clearGpCacheForTests();
   const unregistered = await handleApiRequest(
     new Request("https://voyager.example/api/satellites/99999/position")
   );
@@ -195,12 +209,11 @@ test("Worker validates invalid inputs (404/422) and returns 503 with Retry-After
   );
   assert.equal(invalidId.status, 422);
 
-  const failing = makeMockFetch({ shouldFail: true });
   const outage = await handleApiRequest(
     new Request("https://voyager.example/api/satellites/25544/position"),
     {},
     null,
-    { fetchImpl: failing.fetchImpl }
+    { fetchImpl: failing.fetchImpl, useBundledFallback: false }
   );
   assert.equal(outage.status, 503);
   assert.equal(outage.headers.get("Retry-After"), "30");

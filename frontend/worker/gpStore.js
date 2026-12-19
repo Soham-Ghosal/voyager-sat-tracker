@@ -1,18 +1,22 @@
-// Polite CelesTrak GP orbital element store with Cloudflare Edge Cache (caches.default),
-// isolate memory cache (2-hour TTL, 7-day stale fallback), bounded body reads, and
-// request-scoped concurrency control (never sharing I/O promises across requests).
+// Polite CelesTrak GP orbital element store backed by the 6-hour GitHub Actions
+// snapshot (`gp-data` branch via raw.githubusercontent.com), Cloudflare Edge Cache
+// (`caches.default`), isolate memory cache, and a bundled 12-satellite GP snapshot
+// fallback so Cloudflare Workers never hits celestrak.org directly or times out.
 
-export const CACHE_DURATION_SECONDS = 7200;
-export const STALE_MAX_AGE_SECONDS = 604_800;
+import BUNDLED_SNAPSHOT from "./gpSnapshot.json" with { type: "json" };
+
+export const SNAPSHOT_CHECK_SECONDS = 1800; // Re-check GitHub Raw snapshot every 30 minutes
+export const CACHE_DURATION_SECONDS = 21_600; // 6-hour CelesTrak refresh cadence
+export const STALE_MAX_AGE_SECONDS = 604_800; // 7-day stale ceiling
 export const FAILURE_RETRY_SECONDS = 30;
-const MAX_ISOLATE_ENTRIES = 128;
-const MAX_RESPONSE_BYTES = 65_536;
-const UPSTREAM_TIMEOUT_MS = 12_000;
-const MAX_BATCH_CONCURRENCY = 2;
 
-const CELESTRAK_URL_TEMPLATE =
-  "https://celestrak.org/NORAD/elements/gp.php?CATNR={norad_id}&FORMAT=JSON";
-const EDGE_CACHE_KEY_PREFIX = "https://voyager-gp-cache.internal/v2/gp/";
+export const GP_SNAPSHOT_URL =
+  "https://raw.githubusercontent.com/Soham-Ghosal/voyager-sat-tracker/gp-data/gp_snapshot.json";
+
+const MAX_ISOLATE_ENTRIES = 128;
+const MAX_RESPONSE_BYTES = 262_144;
+const UPSTREAM_TIMEOUT_MS = 6_000;
+const EDGE_SNAPSHOT_CACHE_KEY = "https://voyager-gp-cache.internal/v3/snapshot";
 const USER_AGENT = "VoyagerSatTracker/2.0 (Cloudflare Workers Orbital Tracker)";
 
 const REQUIRED_GP_STRINGS = ["OBJECT_NAME", "OBJECT_ID", "EPOCH"];
@@ -28,7 +32,7 @@ const REQUIRED_GP_NUMBERS = [
 
 export class SatelliteDataNotFoundError extends Error {
   constructor(noradId) {
-    super(`No active GP orbital elements were found for NORAD ID ${noradId} on CelesTrak.`);
+    super(`No active GP orbital elements were found for NORAD ID ${noradId}.`);
     this.name = "SatelliteDataNotFoundError";
   }
 }
@@ -49,6 +53,7 @@ export class UpstreamUnavailableError extends Error {
 
 // Isolate-level plain JSON data cache only (never stores Request/Response/Promise I/O).
 const isolateEntries = new Map();
+let lastSnapshotCheckedAtMs = 0;
 let lastGlobalOutageMs = 0;
 let lastGlobalErrorText = null;
 
@@ -59,6 +64,14 @@ function setIsolateEntry(noradId, entry) {
     const oldestKey = isolateEntries.keys().next().value;
     isolateEntries.delete(oldestKey);
   }
+}
+
+function parseFetchedAtMs(isoText, fallbackMs) {
+  if (typeof isoText === "string" && isoText.trim()) {
+    const parsed = Date.parse(isoText);
+    if (!Number.isNaN(parsed)) return parsed;
+  }
+  return fallbackMs;
 }
 
 export function validateGpRecord(raw, expectedNoradId = null) {
@@ -144,40 +157,81 @@ function getEdgeCache() {
   }
 }
 
-async function readEdgeCacheEntry(noradId) {
+function ingestSnapshotObject(snapshotObj, checkedAtMs) {
+  if (!snapshotObj || typeof snapshotObj !== "object" || !snapshotObj.records || typeof snapshotObj.records !== "object") {
+    return 0;
+  }
+  const fetchedAtMs = parseFetchedAtMs(snapshotObj.fetched_at_utc, checkedAtMs);
+  let count = 0;
+  for (const [key, rawRec] of Object.entries(snapshotObj.records)) {
+    const nid = Number.parseInt(key, 10);
+    if (!Number.isFinite(nid)) continue;
+    try {
+      const validated = validateGpRecord(rawRec, nid);
+      setIsolateEntry(nid, { data: validated, fetchedAtMs, checkedAtMs });
+      count += 1;
+    } catch {
+      // Skip malformed individual record without poisoning healthy satellites.
+    }
+  }
+  if (count > 0) {
+    lastSnapshotCheckedAtMs = checkedAtMs;
+  }
+  return count;
+}
+
+async function hydrateFromEdgeCache(nowMs) {
   const cache = getEdgeCache();
-  if (!cache) return null;
+  if (!cache) return false;
   try {
-    const hit = await cache.match(`${EDGE_CACHE_KEY_PREFIX}${noradId}`);
-    if (!hit) return null;
+    const hit = await cache.match(EDGE_SNAPSHOT_CACHE_KEY);
+    if (!hit) return false;
     const parsed = JSON.parse(await readBoundedText(hit));
-    if (parsed && typeof parsed.fetchedAtMs === "number" && parsed.data) {
-      setIsolateEntry(noradId, parsed);
-      return parsed;
+    if (parsed && typeof parsed.checkedAtMs === "number" && parsed.snapshot) {
+      const count = ingestSnapshotObject(parsed.snapshot, parsed.checkedAtMs);
+      return count > 0 && (nowMs - parsed.checkedAtMs) / 1000 <= SNAPSHOT_CHECK_SECONDS;
     }
   } catch {
     // Ignore malformed edge cache entries.
   }
-  return null;
+  return false;
 }
 
-function writeEdgeCacheEntry(noradId, entry, ctx) {
+function writeEdgeSnapshotCache(snapshot, checkedAtMs, ctx) {
   const cache = getEdgeCache();
   if (!cache) return;
-  const res = new Response(JSON.stringify(entry), {
+  const res = new Response(JSON.stringify({ checkedAtMs, snapshot }), {
     headers: {
       "Content-Type": "application/json",
-      "Cache-Control": `public, max-age=${STALE_MAX_AGE_SECONDS}`
+      "Cache-Control": `public, max-age=${SNAPSHOT_CHECK_SECONDS}`
     }
   });
-  const writePromise = cache.put(`${EDGE_CACHE_KEY_PREFIX}${noradId}`, res).catch(() => {});
+  const writePromise = cache.put(EDGE_SNAPSHOT_CACHE_KEY, res).catch(() => {});
   if (ctx && typeof ctx.waitUntil === "function") {
     ctx.waitUntil(writePromise);
   }
 }
 
-function toCachedOrbitalData(noradId, entry, nowMs, { isStale = false, warning = null } = {}) {
+function getBundledFallbackEntry(noradId, nowMs) {
+  const rawRec = BUNDLED_SNAPSHOT?.records?.[String(noradId)];
+  if (!rawRec) return null;
+  try {
+    const validated = validateGpRecord(rawRec, noradId);
+    const fetchedAtMs = parseFetchedAtMs(BUNDLED_SNAPSHOT?.fetched_at_utc, nowMs);
+    return { data: validated, fetchedAtMs, checkedAtMs: 0, isBundled: true };
+  } catch {
+    return null;
+  }
+}
+
+function toCachedOrbitalData(noradId, entry, nowMs, { forceStale = false, warning = null } = {}) {
   const ageSeconds = Math.max(0, Number(((nowMs - entry.fetchedAtMs) / 1000).toFixed(1)));
+  const ageStale = ageSeconds > CACHE_DURATION_SECONDS;
+  const isStale = Boolean(forceStale || ageStale);
+  let resolvedWarning = warning;
+  if (!resolvedWarning && ageStale) {
+    resolvedWarning = "Serving cached GP orbital elements older than the 6-hour refresh target.";
+  }
   return {
     norad_id: noradId,
     data: entry.data,
@@ -185,136 +239,197 @@ function toCachedOrbitalData(noradId, entry, nowMs, { isStale = false, warning =
     fetched_at_utc: new Date(entry.fetchedAtMs).toISOString(),
     age_seconds: ageSeconds,
     is_stale: isStale,
-    warning
+    warning: resolvedWarning
   };
+}
+
+async function refreshSnapshotOnce({ fetchImpl, ctx, nowMs, targetNoradId }) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), UPSTREAM_TIMEOUT_MS);
+
+  let response;
+  try {
+    response = await fetchImpl(GP_SNAPSHOT_URL, {
+      method: "GET",
+      headers: {
+        Accept: "application/json",
+        "User-Agent": USER_AGENT
+      },
+      signal: controller.signal,
+      cf: { cacheTtl: SNAPSHOT_CHECK_SECONDS, cacheEverything: true }
+    });
+  } catch (err) {
+    lastGlobalOutageMs = nowMs;
+    lastGlobalErrorText = err?.message || "Timed out fetching GP orbital snapshot.";
+    throw new UpstreamUnavailableError(lastGlobalErrorText);
+  } finally {
+    clearTimeout(timer);
+  }
+
+  if (!response.ok) {
+    lastGlobalOutageMs = nowMs;
+    lastGlobalErrorText = `GP snapshot upstream returned HTTP ${response.status}.`;
+    throw new UpstreamUnavailableError(lastGlobalErrorText);
+  }
+
+  const rawText = (await readBoundedText(response)).trim();
+  if (!rawText || rawText === "No GP data found") {
+    throw new SatelliteDataNotFoundError(targetNoradId);
+  }
+
+  let parsedJson;
+  try {
+    parsedJson = JSON.parse(rawText);
+  } catch {
+    throw new InvalidOrbitalDataError("GP snapshot upstream returned malformed JSON.");
+  }
+
+  if (parsedJson && typeof parsedJson === "object" && !Array.isArray(parsedJson) && parsedJson.records) {
+    const count = ingestSnapshotObject(parsedJson, nowMs);
+    if (count === 0) {
+      throw new InvalidOrbitalDataError("GP snapshot contained zero valid orbital records.");
+    }
+    lastGlobalOutageMs = 0;
+    lastGlobalErrorText = null;
+    writeEdgeSnapshotCache(parsedJson, nowMs, ctx);
+    return;
+  }
+
+  // Compatibility with single-record or array GP payloads in custom fetch adapters/tests
+  if (Array.isArray(parsedJson) && parsedJson.length === 0) {
+    throw new SatelliteDataNotFoundError(targetNoradId);
+  }
+  const list = Array.isArray(parsedJson) ? parsedJson : [parsedJson];
+  let ingested = 0;
+  for (const item of list) {
+    const validated = validateGpRecord(item);
+    setIsolateEntry(validated.NORAD_CAT_ID, {
+      data: validated,
+      fetchedAtMs: nowMs,
+      checkedAtMs: nowMs
+    });
+    ingested += 1;
+  }
+  if (ingested === 0) {
+    throw new SatelliteDataNotFoundError(targetNoradId);
+  }
+  lastGlobalOutageMs = 0;
+  lastGlobalErrorText = null;
 }
 
 export async function fetchGpRecord(
   noradId,
-  { fetchImpl = globalThis.fetch, ctx = null, nowMs = Date.now(), requestInFlight = null } = {}
+  {
+    fetchImpl = globalThis.fetch,
+    ctx = null,
+    nowMs = Date.now(),
+    requestInFlight = null,
+    useBundledFallback = true
+  } = {}
 ) {
-  if (requestInFlight?.has(noradId)) {
-    return requestInFlight.get(noradId);
+  let existing = isolateEntries.get(noradId);
+  if (existing && existing.checkedAtMs > 0 && (nowMs - existing.checkedAtMs) / 1000 <= SNAPSHOT_CHECK_SECONDS) {
+    return toCachedOrbitalData(noradId, existing, nowMs);
   }
 
-  const task = (async () => {
-    let existing = isolateEntries.get(noradId) || (await readEdgeCacheEntry(noradId));
-    if (existing) {
-      const ageSec = (nowMs - existing.fetchedAtMs) / 1000;
-      if (ageSec <= CACHE_DURATION_SECONDS) {
-        return toCachedOrbitalData(noradId, existing, nowMs, { isStale: false });
-      }
+  if (!existing || (nowMs - lastSnapshotCheckedAtMs) / 1000 > SNAPSHOT_CHECK_SECONDS) {
+    const hydratedFresh = await hydrateFromEdgeCache(nowMs);
+    existing = isolateEntries.get(noradId);
+    if (hydratedFresh && existing) {
+      return toCachedOrbitalData(noradId, existing, nowMs);
     }
+  }
 
-    // Respect global outage cooldown to avoid hammering CelesTrak during downtime.
-    if (lastGlobalOutageMs > 0 && nowMs - lastGlobalOutageMs < FAILURE_RETRY_SECONDS * 1000) {
-      if (existing && (nowMs - existing.fetchedAtMs) / 1000 <= STALE_MAX_AGE_SECONDS) {
-        return toCachedOrbitalData(noradId, existing, nowMs, {
-          isStale: true,
-          warning:
-            "CelesTrak is temporarily unreachable; serving previously cached GP orbital elements."
-        });
-      }
-      throw new UpstreamUnavailableError(
-        lastGlobalErrorText || "CelesTrak is temporarily unavailable (cooldown active)."
-      );
-    }
+  const inCooldown =
+    lastGlobalOutageMs > 0 && nowMs - lastGlobalOutageMs < FAILURE_RETRY_SECONDS * 1000;
 
-    const url = CELESTRAK_URL_TEMPLATE.replace("{norad_id}", String(noradId));
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), UPSTREAM_TIMEOUT_MS);
-
-    let response;
+  if (!inCooldown) {
     try {
-      response = await fetchImpl(url, {
-        method: "GET",
-        headers: {
-          Accept: "application/json",
-          "User-Agent": USER_AGENT
-        },
-        signal: controller.signal,
-        cf: { cacheTtl: CACHE_DURATION_SECONDS, cacheEverything: true }
-      });
+      let refreshTask = requestInFlight?.get("__snapshot__");
+      if (!refreshTask) {
+        refreshTask = refreshSnapshotOnce({ fetchImpl, ctx, nowMs, targetNoradId: noradId });
+        requestInFlight?.set("__snapshot__", refreshTask);
+      }
+      await refreshTask;
+      const refreshed = isolateEntries.get(noradId);
+      if (refreshed) {
+        return toCachedOrbitalData(noradId, refreshed, nowMs);
+      }
+      if (!useBundledFallback) {
+        throw new SatelliteDataNotFoundError(noradId);
+      }
     } catch (err) {
-      lastGlobalOutageMs = Date.now();
-      lastGlobalErrorText = err?.message || "Timed out reaching CelesTrak.";
+      if (err instanceof InvalidOrbitalDataError || err instanceof SatelliteDataNotFoundError) {
+        if (!useBundledFallback) throw err;
+      }
+      existing = isolateEntries.get(noradId);
       if (existing && (nowMs - existing.fetchedAtMs) / 1000 <= STALE_MAX_AGE_SECONDS) {
         return toCachedOrbitalData(noradId, existing, nowMs, {
-          isStale: true,
-          warning:
-            "CelesTrak is temporarily unreachable; serving previously cached GP orbital elements."
+          forceStale: (nowMs - existing.fetchedAtMs) / 1000 > CACHE_DURATION_SECONDS,
+          warning: "Live GP snapshot refresh unavailable; serving cached GP orbital elements."
         });
       }
-      throw new UpstreamUnavailableError(lastGlobalErrorText);
-    } finally {
-      clearTimeout(timer);
-    }
-
-    if (!response.ok) {
-      if (response.status === 404) throw new SatelliteDataNotFoundError(noradId);
-      lastGlobalOutageMs = Date.now();
-      lastGlobalErrorText = `CelesTrak returned HTTP ${response.status}.`;
-      if (existing && (nowMs - existing.fetchedAtMs) / 1000 <= STALE_MAX_AGE_SECONDS) {
-        return toCachedOrbitalData(noradId, existing, nowMs, {
-          isStale: true,
-          warning: `CelesTrak returned HTTP ${response.status}; serving cached GP orbital elements.`
-        });
+      if (useBundledFallback) {
+        const bundled = getBundledFallbackEntry(noradId, nowMs);
+        if (bundled) {
+          setIsolateEntry(noradId, bundled);
+          return toCachedOrbitalData(noradId, bundled, nowMs, {
+            warning:
+              (nowMs - bundled.fetchedAtMs) / 1000 > CACHE_DURATION_SECONDS
+                ? "Serving bundled CelesTrak GP snapshot while live snapshot sync initializes."
+                : null
+          });
+        }
       }
-      throw new UpstreamUnavailableError(lastGlobalErrorText);
+      throw err;
     }
+  }
 
-    const rawText = (await readBoundedText(response)).trim();
-    if (!rawText || rawText === "No GP data found") {
-      throw new SatelliteDataNotFoundError(noradId);
+  // Cooldown active or satellite missing from partial snapshot
+  existing = isolateEntries.get(noradId);
+  if (existing && (nowMs - existing.fetchedAtMs) / 1000 <= STALE_MAX_AGE_SECONDS) {
+    return toCachedOrbitalData(noradId, existing, nowMs, {
+      forceStale: (nowMs - existing.fetchedAtMs) / 1000 > CACHE_DURATION_SECONDS,
+      warning: "GP snapshot refresh is in cooldown; serving cached GP orbital elements."
+    });
+  }
+
+  if (useBundledFallback) {
+    const bundled = getBundledFallbackEntry(noradId, nowMs);
+    if (bundled) {
+      setIsolateEntry(noradId, bundled);
+      return toCachedOrbitalData(noradId, bundled, nowMs, {
+        warning:
+          (nowMs - bundled.fetchedAtMs) / 1000 > CACHE_DURATION_SECONDS
+            ? "Serving bundled CelesTrak GP snapshot while live snapshot sync is in cooldown."
+            : null
+      });
     }
+  }
 
-    let parsedJson;
-    try {
-      parsedJson = JSON.parse(rawText);
-    } catch {
-      throw new InvalidOrbitalDataError("CelesTrak returned malformed JSON.");
-    }
-    if (Array.isArray(parsedJson) && parsedJson.length === 0) {
-      throw new SatelliteDataNotFoundError(noradId);
-    }
-
-    const validated = validateGpRecord(parsedJson, noradId);
-    const entry = { data: validated, fetchedAtMs: Date.now() };
-    lastGlobalOutageMs = 0;
-    lastGlobalErrorText = null;
-    setIsolateEntry(noradId, entry);
-    writeEdgeCacheEntry(noradId, entry, ctx);
-
-    return toCachedOrbitalData(noradId, entry, entry.fetchedAtMs, { isStale: false });
-  })();
-
-  requestInFlight?.set(noradId, task);
-  return task;
+  if (inCooldown) {
+    throw new UpstreamUnavailableError(
+      lastGlobalErrorText || "Orbital GP data upstream is temporarily unavailable (cooldown active)."
+    );
+  }
+  throw new SatelliteDataNotFoundError(noradId);
 }
 
 export async function fetchGpRecordsBatch(noradIds, options = {}) {
   const requestInFlight = new Map();
   const records = new Map();
   const errors = new Map();
-  const queue = [...noradIds];
 
-  async function runWorker() {
-    while (queue.length > 0) {
-      const id = queue.shift();
+  await Promise.all(
+    noradIds.map(async (id) => {
       try {
         const rec = await fetchGpRecord(id, { ...options, requestInFlight });
         records.set(id, rec);
       } catch (err) {
         errors.set(id, err);
       }
-    }
-  }
-
-  const workers = Array.from(
-    { length: Math.min(MAX_BATCH_CONCURRENCY, queue.length) },
-    () => runWorker()
+    })
   );
-  await Promise.all(workers);
   return { records, errors };
 }
 
@@ -352,12 +467,14 @@ export function getMultiSatelliteCacheSummary(nowMs = Date.now()) {
     stale,
     errored: lastGlobalOutageMs > 0 ? 1 : 0,
     cache_duration_seconds: CACHE_DURATION_SECONDS,
+    snapshot_check_seconds: SNAPSHOT_CHECK_SECONDS,
     max_entries: MAX_ISOLATE_ENTRIES
   };
 }
 
 export function clearGpCacheForTests() {
   isolateEntries.clear();
+  lastSnapshotCheckedAtMs = 0;
   lastGlobalOutageMs = 0;
   lastGlobalErrorText = null;
 }

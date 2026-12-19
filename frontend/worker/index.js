@@ -226,7 +226,13 @@ function buildPositionPayload(record, entry, { targetDate, recordTrail }) {
   };
 }
 
-export async function handleApiRequest(request, env = {}, ctx = null, { fetchImpl = globalThis.fetch } = {}) {
+export async function handleApiRequest(
+  request,
+  env = {},
+  ctx = null,
+  { fetchImpl = globalThis.fetch, useBundledFallback = true } = {}
+) {
+  const gpOpts = { fetchImpl, ctx, useBundledFallback };
   if (request.method === "OPTIONS") {
     return new Response(null, { status: 204, headers: buildCorsHeaders(request, env) });
   }
@@ -359,7 +365,7 @@ export async function handleApiRequest(request, env = {}, ctx = null, { fetchImp
         }
       }
 
-      const { records, errors } = await fetchGpRecordsBatch(fetchIds, { fetchImpl, ctx });
+      const { records, errors } = await fetchGpRecordsBatch(fetchIds, gpOpts);
       for (const [nid, err] of errors.entries()) {
         const mapped = mapDomainError(err, nid);
         errorsById.set(nid, { norad_id: nid, status_code: mapped.status, detail: mapped.detail });
@@ -418,7 +424,7 @@ export async function handleApiRequest(request, env = {}, ctx = null, { fetchImp
     }
 
     if (path === "/satellite/iss") {
-      const rec = await fetchGpRecord(ISS_NORAD_ID, { fetchImpl, ctx });
+      const rec = await fetchGpRecord(ISS_NORAD_ID, gpOpts);
       const pos = calculateSatellitePosition(rec.data, new Date());
       const fresh = assessElementFreshness(rec.data, new Date());
       recordTrailPosition({
@@ -450,7 +456,7 @@ export async function handleApiRequest(request, env = {}, ctx = null, { fetchImp
     }
 
     if (path === "/satellite/iss/orbital-data") {
-      const rec = await fetchGpRecord(ISS_NORAD_ID, { fetchImpl, ctx });
+      const rec = await fetchGpRecord(ISS_NORAD_ID, gpOpts);
       const d = rec.data;
       return jsonResponse(
         {
@@ -498,7 +504,7 @@ export async function handleApiRequest(request, env = {}, ctx = null, { fetchImp
       if (sub === "position") {
         const targetDate = parseOptionalUtc(sp.get("at"), "at");
         const recordTrail = parseBoolParam(sp.get("record_trail"), true);
-        const rec = await fetchGpRecord(noradId, { fetchImpl, ctx });
+        const rec = await fetchGpRecord(noradId, gpOpts);
         const payload = buildPositionPayload(rec, entry, { targetDate, recordTrail });
         return jsonResponse(payload, {
           headers: cacheHeaders(rec, payload.data_freshness.element_status),
@@ -508,7 +514,7 @@ export async function handleApiRequest(request, env = {}, ctx = null, { fetchImp
       }
 
       if (sub === "orbital-data") {
-        const rec = await fetchGpRecord(noradId, { fetchImpl, ctx });
+        const rec = await fetchGpRecord(noradId, gpOpts);
         const d = rec.data;
         const derived = computeOrbitalParameters(d);
         const elemFresh = assessElementFreshness(d);
@@ -551,7 +557,7 @@ export async function handleApiRequest(request, env = {}, ctx = null, { fetchImp
           fallback: 0
         });
         const stepSeconds = parseIntParam(sp.get("step_seconds"), "step_seconds", { min: 5, max: 3600 });
-        const rec = await fetchGpRecord(noradId, { fetchImpl, ctx });
+        const rec = await fetchGpRecord(noradId, gpOpts);
         const payload = computeOrbitPath(rec, { startTime, durationMinutes, includePastMinutes, stepSeconds });
         payload.display_name = entry.name;
         return jsonResponse(payload, {
@@ -573,7 +579,7 @@ export async function handleApiRequest(request, env = {}, ctx = null, { fetchImp
         const days = parseFloatParam(sp.get("days"), "days", { min: 0.1, max: MAX_PASS_DAYS, fallback: 2 });
         const maxPasses = parseIntParam(sp.get("max_passes"), "max_passes", { min: 1, max: 50, fallback: 10 });
         const startTime = parseOptionalUtc(sp.get("start_time"), "start_time");
-        const rec = await fetchGpRecord(noradId, { fetchImpl, ctx });
+        const rec = await fetchGpRecord(noradId, gpOpts);
         const payload = predictPasses(rec, {
           latitude: lat,
           longitude: lon,
