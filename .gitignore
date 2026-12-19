@@ -28,3 +28,9 @@ __pycache__/
 # Local backups and archives
 frontend/src/main-backup.js
 *.zip
+
+# Cloudflare Wrangler local state
+.wrangler/
+**/.wrangler/
+.dev.vars*
+**/.dev.vars*
