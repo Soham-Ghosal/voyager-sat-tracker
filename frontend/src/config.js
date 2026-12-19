@@ -16,9 +16,10 @@ export function loadConfig(
   const explicitUrl = normalizeApiBaseUrl(env.VITE_API_BASE_URL, "");
 
   // Allow localhost fallback only during local development or local vite preview.
-  // Never contact a public visitor's own 127.0.0.1 in a deployed production build.
+  // On deployed public hosts, default to the built-in same-origin Cloudflare Worker
+  // API ("/api") when VITE_API_BASE_URL is omitted—never contact visitor 127.0.0.1.
   const allowLocalFallback = !isProdBuild || isLocalHostname(hostname);
-  const apiBaseUrl = explicitUrl || (allowLocalFallback ? DEFAULT_API_BASE_URL : null);
+  const apiBaseUrl = explicitUrl || (allowLocalFallback ? DEFAULT_API_BASE_URL : "/api");
   const isMixedContent = Boolean(
     apiBaseUrl && protocol === "https:" && apiBaseUrl.startsWith("http://") && !isLocalHostname(hostname)
   );

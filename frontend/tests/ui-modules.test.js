@@ -60,13 +60,14 @@ test("config loads validated defaults, imagery modes, and regime camera profiles
   assert.equal(getCategoryStyle("unknown").label, "Other");
 });
 
-test("loadConfig refuses localhost fallback on public production hosts and flags mixed content", () => {
-  const publicMissing = loadConfig(
+test("loadConfig defaults deployed builds to same-origin /api (never localhost) and flags mixed content", () => {
+  const publicDefault = loadConfig(
     { PROD: true },
-    { hostname: "voyager.pages.dev", protocol: "https:" }
+    { hostname: "voyager-sat-tracker.workers.dev", protocol: "https:" }
   );
-  assert.equal(publicMissing.isApiConfigured, false);
-  assert.equal(publicMissing.apiBaseUrl, null);
+  assert.equal(publicDefault.isApiConfigured, true);
+  assert.equal(publicDefault.apiBaseUrl, "/api");
+  assert.equal(publicDefault.isMixedContent, false);
 
   const localPreview = loadConfig(
     { PROD: true },
@@ -77,7 +78,7 @@ test("loadConfig refuses localhost fallback on public production hosts and flags
 
   const mixed = loadConfig(
     { PROD: true, VITE_API_BASE_URL: "http://api.example.com" },
-    { hostname: "voyager.pages.dev", protocol: "https:" }
+    { hostname: "voyager-sat-tracker.workers.dev", protocol: "https:" }
   );
   assert.equal(mixed.isMixedContent, true);
 });
